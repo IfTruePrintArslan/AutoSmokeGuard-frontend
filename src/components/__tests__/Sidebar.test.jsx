@@ -40,6 +40,20 @@ function renderSidebar({ mobileNavOpen = false } = {}) {
   )
 }
 
+describe('Sidebar — footer promo', () => {
+  afterEach(() => {
+    delete window.matchMedia
+  })
+
+  it('does not render the fake "Model v2.4 available" promo card', () => {
+    mockMatchMedia(() => false)
+    const { container } = renderSidebar()
+
+    expect(container.textContent).not.toMatch(/Model v2\.4 available/)
+    expect(container.textContent).not.toMatch(/Improved smoke segmentation/)
+  })
+})
+
 describe('Sidebar — off-canvas drawer tab order (D26)', () => {
   afterEach(() => {
     delete window.matchMedia
