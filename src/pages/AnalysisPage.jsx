@@ -301,6 +301,7 @@ function AnalysisDetailView({ analysisId }) {
   const detailById = useSelector((s) => s.analysis.detail.byId)
   const detailStatus = useSelector((s) => s.analysis.detail.status)
   const detailError = useSelector((s) => s.analysis.detail.error)
+  const detailNotFound = useSelector((s) => s.analysis.detail.notFound)
   const pollingMap = useSelector((s) => s.analysis.polling)
   const settings = useSelector((s) => s.analysis.settings)
 
@@ -488,6 +489,16 @@ function AnalysisDetailView({ analysisId }) {
   }
 
   /* ── Error (nothing cached yet) ── */
+  if (!detail && detailStatus === 'rejected' && detailNotFound) {
+    return (
+      <EmptyState
+        title="Analysis not found"
+        description="This analysis may have been deleted."
+        action={<Link className="btn btn-ghost" to="/history">Back to history</Link>}
+      />
+    )
+  }
+
   if (!detail && detailStatus === 'rejected') {
     return <ErrorState message={detailError} onRetry={() => dispatch(fetchAnalysis(analysisId))} />
   }
