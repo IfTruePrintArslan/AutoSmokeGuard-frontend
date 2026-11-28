@@ -5,6 +5,7 @@ import { register } from '../features/auth/authSlice'
 import AuthHero from '../components/auth/AuthHero'
 import { validateName, validateEmail, validatePassword, validateConfirm } from '../lib/validation'
 import { splitServerErrors, throttleMessage } from '../lib/formErrors'
+import useDocumentTitle from '../hooks/useDocumentTitle'
 
 const inputCls = (hasError) =>
   `h-[42px] w-full border rounded-[9px] bg-surface flex items-center px-[14px] text-[13.5px] text-text font-[inherit] outline-none transition-[border-color] duration-150 placeholder:text-muted ${hasError ? 'border-[#f87171] mb-1.5 focus:border-[#f87171]' : 'border-line-2 mb-[18px] focus:border-line-2 focus:shadow-[0_0_0_2px_rgba(250,250,250,0.06)]'}`
@@ -12,6 +13,7 @@ const inputCls = (hasError) =>
 const LABEL_CLS = 'block text-[12.5px] font-[560] mb-[7px] text-[#d4d4d4]'
 
 export default function RegisterPage() {
+  useDocumentTitle('Create account')
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const status = useSelector((state) => state.auth.status)
@@ -62,7 +64,7 @@ export default function RegisterPage() {
     <div className="flex flex-col md:flex-row min-h-screen w-full bg-bg">
       <AuthHero />
 
-      <div className="flex-1 flex items-center justify-center px-6 py-10 sm:px-8">
+      <main className="flex-1 flex items-center justify-center px-6 py-10 sm:px-8">
         <div className="w-full max-w-[380px]">
           <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Create your account</h1>
           <p className="text-text-2 text-[13.5px] mt-[7px] mb-7">Start analyzing vehicle emissions.</p>
@@ -147,7 +149,7 @@ export default function RegisterPage() {
             </Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   )
 }
