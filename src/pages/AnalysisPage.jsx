@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import usePolling from '../hooks/usePolling'
+import { asArray, finiteOr, fmtFixed } from '../lib/safe'
 import {
   pollStatus,
   syncActiveJobs,
@@ -298,7 +299,7 @@ function AnalysisIndexView() {
                           </div>
                         </td>
                         <td className="mono">{row.total_vehicles ?? '—'}</td>
-                        <td className="mono">{row.avg_confidence != null ? row.avg_confidence.toFixed(2) : '—'}</td>
+                        <td className="mono">{fmtFixed(row.avg_confidence)}</td>
                         <td>{row.overall_severity ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                         <td className="capitalize">{row.status}</td>
                         <td><Link className="link" to={`/analysis/${row.analysis_id}`}>View</Link></td>
@@ -634,11 +635,11 @@ function AnalysisDetailView({ analysisId }) {
   }
 
   /* ── Done — results view ── */
-  const vehicles = detail.vehicles || []
+  const vehicles = asArray(detail.vehicles).filter((v) => typeof v === 'object')
   const smokeCount = vehicles.filter((v) => v.smoke).length
   const severityData = severityCountsToDistribution(detail.severity_counts)
   const severityTotal = severityData.reduce((sum, e) => sum + e.value, 0)
-  const frames = detail.annotated_frames || []
+  const frames = asArray(detail.annotated_frames).filter((f) => typeof f === 'string')
   // Stills have no timeline: a "0.0s" timestamp would be meaningless.
   const isImage = detail.media?.media_type === 'image'
   const sampleRateText = fmtSampleRate(detail.settings_snapshot?.frame_sample_rate)
@@ -700,16 +701,16 @@ function AnalysisDetailView({ analysisId }) {
               {VEHICLE_DETECTIONS_TOOLTIP_TEXT}
             </InfoTooltip>
           </div>
-          <div className="mono text-[20px] font-[650] tracking-[-0.02em] mt-1.5">{detail.total_vehicles ?? 0}</div>
+          <div className="mono text-[20px] font-[650] tracking-[-0.02em] mt-1.5">{finiteOr(detail.total_vehicles, 0)}</div>
           <div className="text-[10.5px] text-muted mt-1">
-            {detail.frames_processed ?? '—'} frames processed{sampleRateText ? ` · ${sampleRateText}` : ''}
+            {finiteOr(detail.frames_processed, '—')} frames processed{sampleRateText ? ` · ${sampleRateText}` : ''}
           </div>
         </div>
         {[
-          ['Smoke regions', detail.total_smoke ?? smokeCount],
-          ['Avg. confidence', detail.avg_confidence != null ? detail.avg_confidence.toFixed(2) : '—'],
-          ['Frames processed', detail.frames_processed ?? '—'],
-          ['Duration', detail.duration_seconds != null ? `${detail.duration_seconds.toFixed(1)}s` : '—'],
+          ['Smoke regions', finiteOr(detail.total_smoke, smokeCount)],
+          ['Avg. confidence', fmtFixed(detail.avg_confidence)],
+          ['Frames processed', finiteOr(detail.frames_processed, '—')],
+          ['Duration', fmtFixed(detail.duration_seconds, 1, 's')],
         ].map(([label, value]) => (
           <div key={label} className="card py-4 px-[18px]">
             <div className="text-[12px] text-text-2">{label}</div>
@@ -745,16 +746,16 @@ function AnalysisDetailView({ analysisId }) {
                     <th>Severity</th>
                     <th>Intensity</th>
                   </tr>
-                  {vehicles.map((v) => (
-                    <tr key={v.vehicle_id}>
+                  {vehicles.map((v, i) => (
+                    <tr key={v.vehicle_id ?? `${v.frame_number}-${i}`}>
                       <td className="capitalize">{v.vehicle_type}</td>
                       <td className="mono">{v.frame_number}</td>
                       {!isImage && (
-                        <td className="mono">{v.timestamp_seconds != null ? `${v.timestamp_seconds.toFixed(1)}s` : '—'}</td>
+                        <td className="mono">{fmtFixed(v.timestamp_seconds, 1, 's')}</td>
                       )}
-                      <td className="mono">{v.confidence != null ? v.confidence.toFixed(2) : '—'}</td>
+                      <td className="mono">{fmtFixed(v.confidence)}</td>
                       <td>{v.smoke ? <SeverityBadge severity={v.smoke.severity} /> : '—'}</td>
-                      <td className="mono">{v.smoke?.intensity != null ? v.smoke.intensity.toFixed(2) : '—'}</td>
+                      <td className="mono">{fmtFixed(v.smoke?.intensity)}</td>
                     </tr>
                   ))}
                 </tbody>

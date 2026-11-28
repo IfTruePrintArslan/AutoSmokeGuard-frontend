@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
 import { apiGet, ApiError } from '../../lib/api'
+import { asRows, finiteOr, isObject } from '../../lib/safe'
 
 const initialState = {
   items: [],
@@ -85,8 +86,8 @@ export const fetchHistory = createAsyncThunk(
       // the last valid page: at most two extra requests, however far out.
       try {
         const first = await apiGet(buildPath({ ...params, page: 1 }))
-        const size = first.page_size || Number(params.page_size) || 10
-        const last = Math.max(1, Math.ceil((first.count || 0) / size))
+        const size = first?.page_size || Number(params.page_size) || 10
+        const last = Math.max(1, Math.ceil((first?.count || 0) / size))
         const data = last > 1 ? await apiGet(buildPath({ ...params, page: last })) : first
         return { ...data, clampedKey: historyParamsKey({ ...params, page: data.page }) }
       } catch (err2) {
@@ -142,12 +143,18 @@ const historySlice = createSlice({
       .addCase(fetchHistory.fulfilled, (state, action) => {
         if (action.meta.requestId !== state.currentRequestId) return
         state.status = 'fulfilled'
-        state.items = action.payload.results
-        state.count = action.payload.count
-        state.page = action.payload.page
-        state.pages = action.payload.pages
-        state.pageSize = action.payload.page_size
-        state.clampedKey = action.payload.clampedKey || null
+        // Tolerate a malformed body: non-array results, null rows and
+        // non-numeric paging fields degrade to an empty page.
+        const body = isObject(action.payload) ? action.payload : {}
+        state.items = asRows(body.results).map((row) => ({
+          ...row,
+          avg_confidence: finiteOr(row.avg_confidence, null),
+        }))
+        state.count = finiteOr(body.count, state.items.length)
+        state.page = finiteOr(body.page, 1)
+        state.pages = finiteOr(body.pages, 1)
+        state.pageSize = finiteOr(body.page_size, initialState.pageSize)
+        state.clampedKey = body.clampedKey || null
       })
       .addCase(fetchHistory.rejected, (state, action) => {
         if (action.meta.requestId !== state.currentRequestId) return
