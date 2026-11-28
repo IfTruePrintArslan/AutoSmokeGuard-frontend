@@ -558,7 +558,7 @@ export default function SettingsPage() {
             value={form.severity_low_max}
             onChange={(v) => setField('severity_low_max', v)}
             disabled={!isAdmin}
-            hint="Below this, detections are classified 'low' severity."
+            hint="At or below this severity score, detections are classified 'Low'."
             min={RULES.severity_low_max.min}
             max={RULES.severity_low_max.max}
             errorId="err-severity_low_max"
@@ -569,7 +569,7 @@ export default function SettingsPage() {
             value={form.severity_moderate_max}
             onChange={(v) => setField('severity_moderate_max', v)}
             disabled={!isAdmin}
-            hint="Below this, detections are classified 'moderate'; above is 'high'."
+            hint="At or below this score, 'Moderate'; above it, 'High'."
             min={RULES.severity_moderate_max.min}
             max={RULES.severity_moderate_max.max}
             errorId="err-severity_moderate_max"
