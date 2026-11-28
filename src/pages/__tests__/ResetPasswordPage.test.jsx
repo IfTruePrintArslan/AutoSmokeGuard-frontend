@@ -84,4 +84,15 @@ describe('ResetPasswordPage', () => {
     await user.type(screen.getByLabelText('New password'), 'x')
     expect(screen.queryByText(/invalid or has expired/i)).not.toBeInTheDocument()
   })
+
+  it('does not validate the untouched autofocused field on blur, but does after typing', async () => {
+    const user = userEvent.setup()
+    renderResetPasswordPage()
+    await user.click(document.body)
+    expect(screen.queryByText(/password is required/i)).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('New password'), 'abc')
+    await user.tab()
+    expect(await screen.findByText(/at least 8/i)).toBeInTheDocument()
+  })
 })
