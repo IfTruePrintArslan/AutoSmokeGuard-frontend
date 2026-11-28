@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { apiDownload, DOWNLOAD_REVOKE_DELAY_MS } from '../api'
+import { apiDownload, filenameFromContentDisposition, DOWNLOAD_REVOKE_DELAY_MS } from '../api'
 
 // D28 — every download in the product goes through apiDownload. Revoking the
 // object URL synchronously after the synthetic click works in Chrome (which
@@ -97,5 +97,51 @@ describe('apiDownload object-URL lifetime', () => {
 
     expect(clickedAnchor.getAttribute('download')).toBe('download')
     await vi.advanceTimersByTimeAsync(DOWNLOAD_REVOKE_DELAY_MS)
+  })
+})
+
+describe('apiDownload Content-Disposition filename (B-L3-5)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    localStorage.clear()
+    document.body.innerHTML = ''
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:x')
+    globalThis.URL.revokeObjectURL = vi.fn()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function downloadWith(headers, fallback = 'clip.mp4.pdf') {
+    let anchor
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+      anchor = this
+    })
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers(headers),
+      blob: async () => new Blob(['%PDF']),
+    })
+    await apiDownload('/api/download-report/r1', fallback)
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_REVOKE_DELAY_MS)
+    spy.mockRestore()
+    return anchor.getAttribute('download')
+  }
+
+  it('uses the server filename over the caller-supplied one', async () => {
+    expect(
+      await downloadWith({ 'Content-Disposition': 'attachment; filename="autosmokeguard-report-abcd1234-20260101.pdf"' })
+    ).toBe('autosmokeguard-report-abcd1234-20260101.pdf')
+  })
+
+  it('falls back to the caller name when the header is missing', async () => {
+    expect(await downloadWith({})).toBe('clip.mp4.pdf')
+  })
+
+  it('parses filename*=UTF-8 and unquoted forms', () => {
+    expect(filenameFromContentDisposition("attachment; filename*=UTF-8''r%C3%A9port.pdf; filename=\"x.pdf\"")).toBe('réport.pdf')
+    expect(filenameFromContentDisposition('attachment; filename=plain.pdf')).toBe('plain.pdf')
+    expect(filenameFromContentDisposition(null)).toBeNull()
   })
 })

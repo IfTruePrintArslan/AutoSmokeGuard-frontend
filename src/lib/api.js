@@ -306,9 +306,33 @@ export function apiUpload(path, file, fields = {}, options = {}) {
 // later task; 40s is the value FileSaver.js settled on after the same bug.
 export const DOWNLOAD_REVOKE_DELAY_MS = 40000
 
-// Authenticated blob download that triggers a browser save dialog.
+// Extracts the filename from a Content-Disposition header value, preferring
+// RFC 5987 `filename*=UTF-8''...` over plain `filename=`. Returns null when
+// absent/unparseable. Exported for tests.
+export function filenameFromContentDisposition(header) {
+  if (!header) return null
+  const star = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header)
+  if (star) {
+    try {
+      const v = decodeURIComponent(star[2].trim().replace(/^"|"$/g, ''))
+      if (v) return v
+    } catch {
+      // fall through to plain filename=
+    }
+  }
+  const plain = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))/i.exec(header)
+  const v = plain ? (plain[1] ?? plain[2] ?? '').replace(/\\(.)/g, '$1').trim() : ''
+  return v || null
+}
+
+// Authenticated blob download that triggers a browser save dialog. The
+// server's Content-Disposition filename wins; `filename` is only the fallback
+// (note: cross-origin the header is only readable if the backend lists it in
+// Access-Control-Expose-Headers).
 export async function apiDownload(path, filename) {
   const res = await request(path, { raw: true })
+  const serverName = filenameFromContentDisposition(res.headers?.get?.('Content-Disposition'))
+  filename = serverName || filename
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)
 
