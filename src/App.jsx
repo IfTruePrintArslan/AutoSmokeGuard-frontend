@@ -35,7 +35,7 @@ function PageErrorBoundary() {
   return (
     <ErrorBoundary
       resetKey={pathname}
-      description="This page hit an unexpected error and could not be displayed. Your data is safe — pick another page from the sidebar, or reload."
+      description="This page hit an unexpected error and could not be displayed. Your data is safe. Pick another page from the sidebar, or reload."
     >
       <Outlet />
     </ErrorBoundary>

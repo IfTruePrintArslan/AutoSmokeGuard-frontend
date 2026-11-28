@@ -41,6 +41,15 @@ describe('Toaster', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
+  it('keeps error toasts until dismissed with the close button', () => {
+    const store = setup()
+    act(() => { store.dispatch(pushToast({ message: 'Save failed', variant: 'error' })) })
+    act(() => { vi.advanceTimersByTime(60000) })
+    expect(screen.getByRole('alert')).toHaveTextContent('Save failed')
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('pauses the timer while hovered and resumes on leave (UX-13)', () => {
     const store = setup()
     act(() => { store.dispatch(pushToast({ message: 'Saved', duration: 4000 })) })

@@ -56,3 +56,18 @@ export function sparseWindow(series, { pad = 3, minDays = 7 } = {}) {
   }
   return list.slice(start, end + 1)
 }
+
+// "Nice" Y axis for a count chart: a round step (1, 2, 5 times a power of
+// ten), ticks from 0 up, and a top that is a whole number of steps at or
+// above `max` (163,013 -> 0, 50,000, 100,000, 150,000, 200,000).
+export function niceAxis(max, targetTicks = 5) {
+  const top = Number.isFinite(max) && max > 0 ? max : 1
+  const rawStep = top / Math.max(1, targetTicks - 1)
+  const pow = 10 ** Math.floor(Math.log10(rawStep))
+  const frac = rawStep / pow
+  const step = Math.max(1, (frac <= 1 ? 1 : frac <= 2 ? 2 : frac <= 5 ? 5 : 10) * pow)
+  const niceMax = Math.ceil(top / step) * step
+  const ticks = []
+  for (let v = 0; v <= niceMax + step / 2; v += step) ticks.push(v)
+  return { ticks, max: niceMax, step }
+}

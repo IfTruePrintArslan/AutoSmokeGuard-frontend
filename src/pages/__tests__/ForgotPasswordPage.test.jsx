@@ -96,7 +96,7 @@ describe('ForgotPasswordPage', () => {
     renderForgotPasswordPage()
     await user.type(screen.getByLabelText('Email'), 'a@b.co')
     await user.click(screen.getByRole('button', { name: /send reset link/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side. Please try again.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side. Please try again in a moment.')
     await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus())
   })
 

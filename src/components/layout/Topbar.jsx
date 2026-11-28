@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { useDispatch } from 'react-redux'
+import { Link, matchPath, useLocation, useNavigate } from 'react-router-dom'
+import { useDispatch, useSelector } from 'react-redux'
 import { openMobileNav } from '../../features/ui/uiSlice'
 import { apiGet, mediaUrl } from '../../lib/api'
 import SeverityBadge from '../ui/SeverityBadge'
 import Spinner from '../ui/Spinner'
 import { pageLabelFor } from '../../lib/pageLabels'
+import { formatDateTime } from '../../lib/format'
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap'
 
 /* ── Command palette — ⌘K / Ctrl+K, searches /api/history?search= ──
@@ -23,15 +24,6 @@ const NO_RESULTS = []
 function isMacPlatform() {
   if (typeof navigator === 'undefined') return false
   return /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent || '')
-}
-
-function fmtWhen(iso) {
-  if (!iso) return ''
-  try {
-    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  } catch {
-    return ''
-  }
 }
 
 function shortId(id) {
@@ -161,7 +153,7 @@ function CommandPalette({ onClose }) {
           ) : pending ? (
             <div className="px-4 py-6 text-[12.5px] text-muted text-center">Searching…</div>
           ) : search.error ? (
-            <div role="alert" className="px-4 py-6 text-[12.5px] text-muted text-center">Search failed — try again.</div>
+            <div role="alert" className="px-4 py-6 text-[12.5px] text-muted text-center">Search failed. Try again.</div>
           ) : results.length === 0 ? (
             <div className="px-4 py-6 text-[12.5px] text-muted text-center">No matches for &quot;{query}&quot;.</div>
           ) : (
@@ -177,7 +169,7 @@ function CommandPalette({ onClose }) {
                 <div className="flex-1 min-w-0">
                   <div className="text-[13px] font-[550] truncate">{row.media?.filename}</div>
                   <div className="text-[11px] text-text-2 mt-0.5 truncate">
-                    {[fmtWhen(row.created_at), shortId(row.analysis_id) && `ID ${shortId(row.analysis_id)}`]
+                    {[formatDateTime(row.created_at, ''), shortId(row.analysis_id) && `ID ${shortId(row.analysis_id)}`]
                       .filter(Boolean)
                       .join(' · ')}
                     {' · '}
@@ -200,6 +192,12 @@ export default function Topbar({ label: labelOverride }) {
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const label = labelOverride || pageLabelFor(pathname)
+  // On /analysis/:id the breadcrumb reads "Analyses / <filename>"; the name
+  // comes from the detail the page itself loaded (falls back to "Analysis").
+  const detailMatch = matchPath({ path: '/analysis/:analysisId', end: true }, pathname)
+  const detailFilename = useSelector((s) =>
+    detailMatch ? s.analysis?.detail?.byId?.[detailMatch.params.analysisId]?.media?.filename : null
+  )
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [mac] = useState(isMacPlatform)
   const desktopTriggerRef = useRef(null)
@@ -258,8 +256,18 @@ export default function Topbar({ label: labelOverride }) {
 
       {/* Breadcrumb */}
       <div className="text-[12.5px] text-[#a3a3a3] truncate min-w-0">
-        <span className="hidden sm:inline">Workspace / </span>
-        <b className="text-[#ededed] font-semibold">{label}</b>
+        {detailMatch ? (
+          <>
+            <Link to="/analysis" className="hidden sm:inline text-[#a3a3a3] no-underline hover:underline">Analyses</Link>
+            <span className="hidden sm:inline"> / </span>
+            <b className="text-[#ededed] font-semibold" title={detailFilename || undefined}>{detailFilename || label}</b>
+          </>
+        ) : (
+          <>
+            <span className="hidden sm:inline">Workspace / </span>
+            <b className="text-[#ededed] font-semibold">{label}</b>
+          </>
+        )}
       </div>
 
       {/* Search — full box on lg+, icon-only button below lg.

@@ -36,7 +36,11 @@ test.describe('History', () => {
   })
 
   test('shows rows for analyses already run, and filters/searches/paginates', async ({ page }) => {
+    const unfilteredResponse = page.waitForResponse(
+      (res) => res.url().includes('/api/history') && !res.url().includes('severity=') && res.ok()
+    )
     await page.goto('/history')
+    const unfilteredTotal = (await (await unfilteredResponse).json()).count
 
     const dataRows = () => page.locator('table tbody tr:has(td)')
     await expect(dataRows().first()).toBeVisible()
@@ -46,13 +50,23 @@ test.describe('History', () => {
     await page.screenshot({ path: 'e2e/__screenshots__/history.png', fullPage: true })
 
     // --- Filter by severity: URL updates and the row set narrows ---------
+    const filteredResponse = page.waitForResponse(
+      (res) => res.url().includes('/api/history') && res.url().includes('severity=moderate') && res.ok()
+    )
     await page.locator('[aria-label="Filter by severity"]').click()
     await page.getByRole('option', { name: 'Moderate' }).click()
 
     await expect(page).toHaveURL(/severity=moderate/)
-    await page.waitForLoadState('networkidle')
-    const filteredCount = await dataRows().count()
-    expect(filteredCount, 'filtering by a concrete severity should exclude the severity-less seeded rows').toBeLessThan(totalBefore)
+    // The request carried the filter, and the server's answer is narrower
+    // than the unfiltered set and contains only moderate rows.
+    const filtered = await (await filteredResponse).json()
+    expect(filtered.count, 'filtering by a concrete severity should narrow the result set').toBeLessThan(unfilteredTotal)
+    expect(filtered.results.every((r) => r.overall_severity === 'moderate')).toBe(true)
+    // The table shows exactly that response: no severity-less row remains.
+    await expect(dataRows()).toHaveCount(filtered.results.length)
+    for (let i = 0; i < filtered.results.length; i++) {
+      await expect(dataRows().nth(i)).toContainText('Moderate')
+    }
 
     // Clear the filter back to "all".
     await page.locator('[aria-label="Filter by severity"]').click()
@@ -71,6 +85,8 @@ test.describe('History', () => {
     }
     await page.locator('#history-search').fill('')
     await page.waitForTimeout(400)
+    await expect(page).not.toHaveURL(/search=/)
+    await page.waitForLoadState('networkidle')
 
     // --- Pagination ---------------------------------------------------------
     await expect(page.getByText(/page 1 of/i)).toBeVisible()
@@ -80,8 +96,11 @@ test.describe('History', () => {
     await nextBtn.click()
     await expect(page).toHaveURL(/page=2/)
     await expect(page.getByText(/page 2 of/i)).toBeVisible()
-    const secondPageFirstRowText = await dataRows().first().textContent()
-    expect(secondPageFirstRowText).not.toEqual(firstPageFirstRowText)
+    // The table keeps the old rows until page 2 lands, so poll rather than
+    // read once.
+    await expect
+      .poll(async () => dataRows().first().textContent(), { message: 'page 2 should show different rows than page 1' })
+      .not.toEqual(firstPageFirstRowText)
 
     const prevBtn = page.getByRole('button', { name: 'Prev' })
     await prevBtn.click()

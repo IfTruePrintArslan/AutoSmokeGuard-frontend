@@ -254,7 +254,7 @@ describe('DashboardPage', () => {
       renderDashboard()
       await screen.findByText('Total analyses')
       expect(screen.queryByText('Upload queue')).not.toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'Upload footage' })).toHaveAttribute('href', '/upload')
+      expect(screen.getByRole('link', { name: 'Upload media' })).toHaveAttribute('href', '/upload')
     })
 
     it('shows a titled, friendly error with the raw detail tucked away', async () => {

@@ -312,13 +312,13 @@ describe('HistoryPage', () => {
     expect(failedRow).not.toHaveTextContent('Unknown')
   })
 
-  it('sends severity=none from the URL and offers a None (no smoke) option', async () => {
+  it('sends severity=none from the URL and offers a None option', async () => {
     api.apiGet.mockResolvedValue({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
     renderHistoryPage('/history?severity=none')
 
     await waitFor(() => expect(api.apiGet).toHaveBeenCalled())
     expect(api.apiGet.mock.calls[0][0]).toContain('severity=none')
-    expect(screen.getByRole('combobox', { name: /filter by severity/i })).toHaveTextContent('None (no smoke)')
+    expect(screen.getByRole('combobox', { name: /filter by severity/i })).toHaveTextContent('None')
   })
 
   it('deep link to an out-of-range page clamps to the last page with no request storm (B-RB-1)', async () => {

@@ -2,7 +2,7 @@
 import AuthBrand from './AuthBrand'
 
 const STEPS = [
-  { title: 'Upload footage', text: 'Add a traffic video or image from your device.' },
+  { title: 'Upload media', text: 'Add a traffic video or image from your device.' },
   { title: 'Vehicles are detected', text: 'Cars, motorcycles, buses and trucks are found in each frame.' },
   { title: 'Smoke is segmented', text: 'Visible exhaust smoke is outlined and graded by severity.' },
   { title: 'Get a PDF report', text: 'Download a report you can share.' },
@@ -25,7 +25,7 @@ export default function AuthHero() {
           automated end to end.
         </p>
         <p className="text-[#a3a3a3] text-[14.5px] leading-[1.65] mt-4 mb-[30px] max-w-[460px]">
-          Upload traffic footage and get severity-graded emission reports powered by
+          Upload traffic media and get severity-graded emission reports powered by
           deep-learning vehicle detection and smoke segmentation.
         </p>
 

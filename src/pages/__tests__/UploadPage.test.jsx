@@ -113,7 +113,7 @@ describe('UploadPage', () => {
     const rows = await screen.findAllByText('clip.mp4')
     expect(rows).toHaveLength(2)
     expect(
-      await screen.findByText(/duplicate — a file with this name and size is already in the queue/i)
+      await screen.findByText(/this file is already in the queue \(same name and size\)/i)
     ).toBeInTheDocument()
 
     // And it's surfaced loudly (a toast), not just a quiet queue row.
@@ -203,7 +203,7 @@ describe('UploadPage', () => {
       expect(zone).not.toHaveAttribute('tabindex')
       expect(zone.querySelectorAll('[role="button"], [tabindex]')).toHaveLength(0)
 
-      const browse = within(zone).getByRole('button', { name: 'browse files' })
+      const browse = within(zone).getByRole('button', { name: 'browse media' })
       expect(browse.tagName).toBe('BUTTON')
       expect(browse).toHaveAttribute('type', 'button')
       expect(browse).not.toHaveAttribute('tabindex', '-1')
@@ -214,7 +214,7 @@ describe('UploadPage', () => {
 
       const input = document.querySelector('input[type="file"]')
       const pickerSpy = vi.spyOn(input, 'click').mockImplementation(() => {})
-      const browse = await screen.findByRole('button', { name: 'browse files' })
+      const browse = await screen.findByRole('button', { name: 'browse media' })
 
       fireEvent.click(browse)
 
@@ -335,11 +335,11 @@ describe('UploadPage dropzone copy by pointer type (UX-22)', () => {
     })
   }
 
-  it('says "Tap to choose files" on a touch (coarse pointer) device', () => {
+  it('says "Tap to choose media" on a touch (coarse pointer) device', () => {
     mockPointer(true)
     renderUploadPage()
-    expect(screen.getByRole('heading', { name: 'Tap to choose files' })).toBeInTheDocument()
-    expect(screen.queryByText('Drag & drop traffic footage')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Tap to choose media' })).toBeInTheDocument()
+    expect(screen.queryByText('Drag & drop traffic media')).not.toBeInTheDocument()
     expect(screen.getByText(/from your device/)).toBeInTheDocument()
     expect(screen.queryByText(/from your computer/)).not.toBeInTheDocument()
   })
@@ -353,6 +353,6 @@ describe('UploadPage dropzone copy by pointer type (UX-22)', () => {
   it('keeps the drag-and-drop copy on a fine (mouse) pointer', () => {
     mockPointer(false)
     renderUploadPage()
-    expect(screen.getByRole('heading', { name: 'Drag & drop traffic footage' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Drag & drop traffic media' })).toBeInTheDocument()
   })
 })

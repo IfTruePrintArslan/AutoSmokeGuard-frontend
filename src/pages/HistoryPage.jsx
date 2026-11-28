@@ -30,7 +30,8 @@ import {
 import { deleteAnalysis } from '../features/analysis/analysisSlice'
 import { pushToast } from '../features/ui/uiSlice'
 import { isFinished } from '../lib/analysisStatus'
-import { fmtFixed } from '../lib/safe'
+import { formatDateTime, formatConfidence } from '../lib/format'
+import AnalysisCard from '../components/AnalysisCard'
 import { apiDownload, mediaUrl } from '../lib/api'
 import useRefetchOnMediaError from '../hooks/useRefetchOnMediaError'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
@@ -40,7 +41,7 @@ const SEVERITY_OPTIONS = [
   { value: 'low', label: 'Low' },
   { value: 'moderate', label: 'Moderate' },
   { value: 'high', label: 'High' },
-  { value: 'none', label: 'None (no smoke)' },
+  { value: 'none', label: 'None' },
 ]
 const VEHICLE_OPTIONS = [
   { value: 'all', label: 'All vehicles' },
@@ -112,15 +113,6 @@ function toUrlString({ filters, page, pageSize }) {
 const FILTER_KEYS = ['severity', 'vehicle_type', 'status', 'date_from', 'date_to', 'search', 'ordering']
 
 const FILTER_KEYS_LIST = FILTER_KEYS
-
-function fmtDate(iso) {
-  if (!iso) return '—'
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
-  } catch {
-    return iso
-  }
-}
 
 export default function HistoryPage() {
   const dispatch = useDispatch()
@@ -381,7 +373,7 @@ export default function HistoryPage() {
         ) : (
           <EmptyState
             title="No analyses yet"
-            description="Upload traffic footage or stills to run your first smoke detection analysis."
+            description="Upload traffic media to run your first smoke detection analysis."
             action={<button type="button" className="btn btn-pri" onClick={() => navigate('/upload')}>Upload media</button>}
           />
         )
@@ -390,59 +382,28 @@ export default function HistoryPage() {
           {stacked ? (
             <ul className="flex flex-col gap-3 p-3" aria-label="Analysis history">
               {items.map((row) => (
-                <li
+                <AnalysisCard
                   key={row.analysis_id}
-                  data-clickable
-                  className="rounded-[11px] border border-line-2 bg-bg-2 p-3.5 flex flex-col gap-3 cursor-pointer"
+                  row={row}
                   onClick={(e) => handleRowClick(e, row)}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    {row.preview_url ? (
-                      <img
-                        src={mediaUrl(row.preview_url)}
-                        alt=""
-                        className="thumb object-cover shrink-0"
-                        onError={() => onThumbError(row.preview_url)}
-                      />
-                    ) : (
-                      <div className="thumb shrink-0" />
-                    )}
-                    <div className="min-w-0">
-                      <Link
-                        to={`/analysis/${row.analysis_id}`}
-                        className="block text-[13px] font-[550] truncate hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-3 rounded-[3px]"
+                  onThumbError={onThumbError}
+                  actions={(
+                    <>
+                      <Link className="btn btn-ghost h-11 flex-1 justify-center" to={`/analysis/${row.analysis_id}`}>View</Link>
+                      {row.report && (
+                        <button type="button" className="btn btn-ghost h-11 flex-1 justify-center" onClick={() => handleDownload(row)}>PDF</button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost h-11 flex-1 justify-center"
+                        style={{ color: 'var(--color-high)' }}
+                        onClick={() => setDeleteTarget(row)}
                       >
-                        {row.media?.filename || 'Untitled'}
-                      </Link>
-                      <div className="text-[11.5px] text-text-2">{fmtDate(row.created_at)}</div>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={row.status} />
-                    {isFinished(row) && <SeverityBadge severity={row.overall_severity} />}
-                  </div>
-                  {isFinished(row) && (
-                    <dl className="grid grid-cols-3 gap-2 text-[12px]">
-                      <div><dt className="text-muted text-[11px]">{VEHICLE_DETECTIONS_LABEL}</dt><dd className="mono">{row.total_vehicles ?? '—'}</dd></div>
-                      <div><dt className="text-muted text-[11px]">Smoke</dt><dd className="mono">{row.total_smoke ?? '—'}</dd></div>
-                      <div><dt className="text-muted text-[11px]">Confidence</dt><dd className="mono">{fmtFixed(row.avg_confidence)}</dd></div>
-                    </dl>
+                        Delete
+                      </button>
+                    </>
                   )}
-                  <div className="flex gap-2">
-                    <Link className="btn btn-ghost h-11 flex-1 justify-center" to={`/analysis/${row.analysis_id}`}>View</Link>
-                    {row.report && (
-                      <button type="button" className="btn btn-ghost h-11 flex-1 justify-center" onClick={() => handleDownload(row)}>PDF</button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-ghost h-11 flex-1 justify-center"
-                      style={{ color: 'var(--color-high)' }}
-                      onClick={() => setDeleteTarget(row)}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </li>
+                />
               ))}
             </ul>
           ) : (
@@ -496,10 +457,10 @@ export default function HistoryPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="text-text-2 whitespace-nowrap">{fmtDate(row.created_at)}</td>
+                    <td className="text-text-2 whitespace-nowrap">{formatDateTime(row.created_at)}</td>
                     <td className="mono">{isFinished(row) ? (row.total_vehicles ?? '—') : '—'}</td>
                     <td className="mono">{isFinished(row) ? (row.total_smoke ?? '—') : '—'}</td>
-                    <td className="mono">{isFinished(row) ? fmtFixed(row.avg_confidence) : '—'}</td>
+                    <td className="mono">{isFinished(row) ? formatConfidence(row.avg_confidence) : '—'}</td>
                     <td><StatusBadge status={row.status} /></td>
                     <td>{isFinished(row) ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                     <td>
