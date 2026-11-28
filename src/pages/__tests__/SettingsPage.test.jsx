@@ -24,8 +24,8 @@ const settingsPayload = {
   max_upload_mb: 512,
   confidence_threshold: 0.35,
   smoke_mask_threshold: 0.5,
-  severity_low_max: 0.33,
-  severity_moderate_max: 0.66,
+  severity_low_max: 0.5,
+  severity_moderate_max: 0.65,
   frame_sample_rate: 5,
   auto_generate_pdf: true,
   max_video_seconds: 300,
@@ -459,6 +459,20 @@ describe('SettingsPage', () => {
       renderSettingsPage('admin')
       expect(await screen.findByRole('slider', { name: 'Severity: low max' })).toBeInTheDocument()
       expect(screen.getByRole('slider', { name: 'Severity: moderate max' })).toBeInTheDocument()
+    })
+  })
+
+  describe('severity score hints (inclusive band edges)', () => {
+    it('explains that the low and moderate thresholds are inclusive, using the app severity names', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      renderSettingsPage('admin')
+      expect(await screen.findByRole('slider', { name: 'Severity: low max' })).toBeInTheDocument()
+      expect(
+        screen.getByText("At or below this severity score, detections are classified 'Low'.")
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText("At or below this score, 'Moderate'; above it, 'High'.")
+      ).toBeInTheDocument()
     })
   })
 

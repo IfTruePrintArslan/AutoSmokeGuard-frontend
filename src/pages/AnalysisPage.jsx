@@ -917,7 +917,7 @@ function AnalysisDetailView({ analysisId }) {
                     {!isImage && <th>Timestamp</th>}
                     <th>Confidence</th>
                     <th>Severity</th>
-                    <th>Intensity</th>
+                    <th>Severity score</th>
                   </tr>
                   {pagedVehicles.map((v, i) => (
                     <tr key={v.vehicle_id ?? `${v.frame_number}-${pageStart + i}`}>

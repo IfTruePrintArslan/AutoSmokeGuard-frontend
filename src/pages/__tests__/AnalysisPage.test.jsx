@@ -502,6 +502,15 @@ describe('AnalysisDetailView layout and counts (B-L7-3/4, B-L3-7)', () => {
     expect(screen.getByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
   })
 
+  it('labels the smoke column "Severity score" with two decimals (no "Intensity")', async () => {
+    api.apiGet.mockResolvedValue(doneDetail)
+    renderAnalysisDetail('a1')
+    await screen.findByRole('region', { name: /detections table/i })
+    expect(screen.getByText('Severity score')).toBeInTheDocument()
+    expect(screen.queryByText('Intensity')).not.toBeInTheDocument()
+    expect(screen.getByText('0.70')).toBeInTheDocument()
+  })
+
   it('omits the timestamp column for still images', async () => {
     api.apiGet.mockResolvedValue({
       ...doneDetail,
