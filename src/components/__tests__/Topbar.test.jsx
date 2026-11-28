@@ -55,7 +55,7 @@ describe('Topbar — breadcrumb title per route', () => {
 
   it('uses the same filename-only placeholder inside the open palette', () => {
     renderTopbar('/analysis/abc-123')
-    fireEvent.click(screen.getByRole('button', { name: 'Open search' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search analyses by filename…' }))
     expect(screen.getByPlaceholderText('Search analyses by filename…')).toBeInTheDocument()
   })
 })
@@ -74,7 +74,7 @@ describe('Topbar — command palette focus management (D21)', () => {
   it('moves focus into the palette on open, traps Tab, and restores focus to the trigger on close', async () => {
     renderTopbar()
 
-    const openBtn = screen.getByRole('button', { name: 'Open search' })
+    const openBtn = screen.getByRole('button', { name: 'Search analyses by filename…' })
     openBtn.focus()
     expect(document.activeElement).toBe(openBtn)
 
@@ -126,7 +126,7 @@ describe('Topbar — command palette search results (B-L4-5, B-L4-8)', () => {
   }
 
   function openPalette() {
-    fireEvent.click(screen.getByRole('button', { name: 'Open search' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search analyses by filename…' }))
     return screen.getByRole('textbox', { name: /search analyses by filename/i })
   }
 
@@ -226,5 +226,29 @@ describe('Topbar — command palette search results (B-L4-5, B-L4-8)', () => {
     expect(screen.queryByText('truck-night.mp4')).not.toBeInTheDocument()
     expect(screen.queryByText(/No matches/)).not.toBeInTheDocument()
     expect(screen.getByText(/Searching/)).toBeInTheDocument()
+  })
+})
+
+describe('Topbar — accessible names and landmarks (B-L7-11 / B-L7-13)', () => {
+  beforeEach(() => {
+    api.apiGet.mockResolvedValue({ results: [] })
+  })
+
+  it('gives the icon-only New analysis button an accessible name', () => {
+    renderTopbar()
+    expect(screen.getByRole('button', { name: 'New analysis' })).toBeInTheDocument()
+  })
+
+  it("search button's accessible name contains its visible label (WCAG 2.5.3)", () => {
+    renderTopbar()
+    // No aria-label override: the visible text is the accessible name.
+    const btn = screen.getByRole('button', { name: 'Search analyses by filename…' })
+    expect(btn).not.toHaveAttribute('aria-label')
+  })
+
+  it('renders the page label as the h1 inside a banner landmark', () => {
+    renderTopbar('/history')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('History')
+    expect(screen.getByRole('banner')).toBeInTheDocument()
   })
 })
