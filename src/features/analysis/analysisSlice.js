@@ -150,6 +150,24 @@ export const pollStatus = createAsyncThunk(
   }
 )
 
+// Reconciles the tracked set with the server's own view of recent analyses,
+// so jobs started in another tab / via the API / before a reload (which
+// never passed through startAnalysis) still show as "in progress" and count
+// towards the sidebar's "N running" badge. Uses its own request rather than
+// the shared `history` slice so it never disturbs History's filters/paging.
+export const SYNC_PAGE_SIZE = 50
+export const syncActiveJobs = createAsyncThunk(
+  'analysis/syncActiveJobs',
+  async (_arg, { rejectWithValue }) => {
+    try {
+      const res = await apiGet(`/api/history?page=1&page_size=${SYNC_PAGE_SIZE}&ordering=-created_at`)
+      return res?.results ?? []
+    } catch (err) {
+      return rejectWithValue(extractRejection(err))
+    }
+  }
+)
+
 export const fetchAnalysis = createAsyncThunk(
   'analysis/fetchAnalysis',
   async (analysis_id, { rejectWithValue }) => {
@@ -220,6 +238,33 @@ const analysisSlice = createSlice({
         delete state.pollErrors[action.payload.job_id]
       })
 
+      // syncActiveJobs: promote server-side queued/running/pending rows into
+      // `polling`; retire tracked entries the server says already finished.
+      .addCase(syncActiveJobs.fulfilled, (state, action) => {
+        for (const row of action.payload) {
+          const id = row?.analysis_id ?? row?.job_id
+          if (!id) continue
+          const filename = row.media?.filename
+          const existing = state.polling[id]
+          if (isTerminalStatus(row.status)) {
+            if (existing && !isTerminalStatus(existing.status)) forgetJob(state, id)
+            continue
+          }
+          if (existing) {
+            if (filename && !existing.filename) existing.filename = filename
+            continue
+          }
+          state.polling[id] = {
+            job_id: id,
+            analysis_id: id,
+            status: row.status,
+            progress: row.progress ?? 0,
+            stage: row.stage || '',
+            filename,
+          }
+        }
+      })
+
       // pollStatus
       .addCase(pollStatus.fulfilled, (state, action) => {
         // StatusObj always carries job_id; fall back to the id that was
@@ -227,7 +272,12 @@ const analysisSlice = createSlice({
         // entry that no consumer can address.
         const job_id = action.payload?.job_id ?? action.payload?.analysis_id ?? action.meta.arg
         if (job_id === undefined || job_id === null) return
-        state.polling[job_id] = action.payload
+        // StatusObj has no filename; carry it over from the promoted entry.
+        const prevFilename = state.polling[job_id]?.filename
+        state.polling[job_id] =
+          prevFilename && !action.payload.filename
+            ? { ...action.payload, filename: prevFilename }
+            : action.payload
         // A successful round-trip clears the transport-error bookkeeping:
         // the counter only ever means "consecutive failures".
         delete state.pollErrors[job_id]
