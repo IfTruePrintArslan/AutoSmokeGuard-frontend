@@ -2,7 +2,9 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { register } from '../features/auth/authSlice'
-import AuthHero from '../components/auth/AuthHero'
+import AuthLayout from '../components/auth/AuthLayout'
+import PasswordInput from '../components/auth/PasswordInput'
+import useFocusRequest, { firstInvalid } from '../components/auth/useFocusRequest'
 import { validateName, validateEmail, validatePassword, validateConfirm } from '../lib/validation'
 import { splitServerErrors, throttleMessage } from '../lib/formErrors'
 import useDocumentTitle from '../hooks/useDocumentTitle'
@@ -28,6 +30,7 @@ export default function RegisterPage() {
   const [inlineError, setInlineError] = useState('')
   const [errors, setErrors] = useState({})
 
+  const focus = useFocusRequest()
   const isPending = status === 'pending'
 
   async function handleSubmit(e) {
@@ -40,6 +43,7 @@ export default function RegisterPage() {
     }
     if (nextErrors.name || nextErrors.email || nextErrors.password || nextErrors.confirm) {
       setErrors(nextErrors)
+      focus.focusNow(firstInvalid(nextErrors, ['name', 'email', 'password', 'confirm']))
       return
     }
     setErrors({})
@@ -60,99 +64,94 @@ export default function RegisterPage() {
       }
       setErrors((prev) => ({ ...prev, ...fieldErrors }))
       setInlineError(msg)
+      focus.focusAfterRender(firstInvalid(fieldErrors, ['name', 'email', 'password']) || 'summary')
     }
   }
 
   return (
-    <div className="flex flex-col md:flex-row min-h-screen w-full bg-bg">
-      <AuthHero />
+    <AuthLayout>
+      <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Create your account</h1>
+      <p className="text-text-2 text-[13.5px] mt-[7px] mb-7">Start analyzing vehicle emissions.</p>
 
-      <main className="flex-1 flex items-center justify-center px-6 py-10 sm:px-8">
-        <div className="w-full max-w-[380px]">
-          <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Create your account</h1>
-          <p className="text-text-2 text-[13.5px] mt-[7px] mb-7">Start analyzing vehicle emissions.</p>
+      <form onSubmit={handleSubmit} noValidate>
+        <label htmlFor="reg-name" className={LABEL_CLS}>Name</label>
+        <input
+          id="reg-name"
+          ref={focus.register('name')}
+          autoFocus
+          type="text"
+          className={inputCls(!!errors.name)}
+          placeholder="Your full name"
+          value={name}
+          onChange={(e) => { dirty.current.name = true; setName(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, name: '' })) }}
+          onBlur={() => dirty.current.name && setErrors((prev) => ({ ...prev, name: validateName(name) }))}
+          autoComplete="name"
+          aria-invalid={!!errors.name}
+          aria-describedby={errors.name ? 'reg-name-error' : undefined}
+        />
+        {errors.name && <p id="reg-name-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{errors.name}</p>}
 
-          <form onSubmit={handleSubmit} noValidate>
-            <label htmlFor="reg-name" className={LABEL_CLS}>Name</label>
-            <input
-              id="reg-name"
-              autoFocus
-              type="text"
-              className={inputCls(!!errors.name)}
-              placeholder="Hamza Khan"
-              value={name}
-              onChange={(e) => { dirty.current.name = true; setName(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, name: '' })) }}
-              onBlur={() => dirty.current.name && setErrors((prev) => ({ ...prev, name: validateName(name) }))}
-              autoComplete="name"
-              aria-invalid={!!errors.name}
-              aria-describedby={errors.name ? 'reg-name-error' : undefined}
-            />
-            {errors.name && <p id="reg-name-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{errors.name}</p>}
+        <label htmlFor="reg-email" className={LABEL_CLS}>Email</label>
+        <input
+          id="reg-email"
+          ref={focus.register('email')}
+          type="email"
+          className={inputCls(!!errors.email)}
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => { dirty.current.email = true; setEmail(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, email: '' })) }}
+          onBlur={() => dirty.current.email && setErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
+          autoComplete="email"
+          aria-invalid={!!errors.email}
+          aria-describedby={errors.email ? 'reg-email-error' : undefined}
+        />
+        {errors.email && <p id="reg-email-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{errors.email}</p>}
 
-            <label htmlFor="reg-email" className={LABEL_CLS}>Email</label>
-            <input
-              id="reg-email"
-              type="email"
-              className={inputCls(!!errors.email)}
-              placeholder="hamza@transport.gov.pk"
-              value={email}
-              onChange={(e) => { dirty.current.email = true; setEmail(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, email: '' })) }}
-              onBlur={() => dirty.current.email && setErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
-              autoComplete="email"
-              aria-invalid={!!errors.email}
-              aria-describedby={errors.email ? 'reg-email-error' : undefined}
-            />
-            {errors.email && <p id="reg-email-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{errors.email}</p>}
+        <label htmlFor="reg-password" className={LABEL_CLS}>Password</label>
+        <PasswordInput
+          id="reg-password"
+          ref={focus.register('password')}
+          className={inputCls(!!errors.password)}
+          value={password}
+          onChange={(e) => { dirty.current.password = true; setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
+          onBlur={() => dirty.current.password && setErrors((prev) => ({ ...prev, password: validatePassword(password, true) }))}
+          autoComplete="new-password"
+          aria-invalid={!!errors.password}
+          aria-describedby={errors.password ? 'reg-password-error' : undefined}
+        />
+        {errors.password && <p id="reg-password-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{errors.password}</p>}
 
-            <label htmlFor="reg-password" className={LABEL_CLS}>Password</label>
-            <input
-              id="reg-password"
-              type="password"
-              className={inputCls(!!errors.password)}
-              placeholder="••••••••••"
-              value={password}
-              onChange={(e) => { dirty.current.password = true; setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
-              onBlur={() => dirty.current.password && setErrors((prev) => ({ ...prev, password: validatePassword(password, true) }))}
-              autoComplete="new-password"
-              aria-invalid={!!errors.password}
-              aria-describedby={errors.password ? 'reg-password-error' : undefined}
-            />
-            {errors.password && <p id="reg-password-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{errors.password}</p>}
+        <label htmlFor="reg-confirm" className={LABEL_CLS}>Confirm password</label>
+        <PasswordInput
+          id="reg-confirm"
+          ref={focus.register('confirm')}
+          className={inputCls(!!errors.confirm)}
+          value={confirm}
+          onChange={(e) => { dirty.current.confirm = true; setConfirm(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, confirm: '' })) }}
+          onBlur={() => dirty.current.confirm && setErrors((prev) => ({ ...prev, confirm: validateConfirm(password, confirm) }))}
+          autoComplete="new-password"
+          aria-invalid={!!errors.confirm}
+          aria-describedby={errors.confirm ? 'reg-confirm-error' : undefined}
+        />
+        {errors.confirm && <p id="reg-confirm-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{errors.confirm}</p>}
 
-            <label htmlFor="reg-confirm" className={LABEL_CLS}>Confirm password</label>
-            <input
-              id="reg-confirm"
-              type="password"
-              className={inputCls(!!errors.confirm)}
-              placeholder="••••••••••"
-              value={confirm}
-              onChange={(e) => { dirty.current.confirm = true; setConfirm(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, confirm: '' })) }}
-              onBlur={() => dirty.current.confirm && setErrors((prev) => ({ ...prev, confirm: validateConfirm(password, confirm) }))}
-              autoComplete="new-password"
-              aria-invalid={!!errors.confirm}
-              aria-describedby={errors.confirm ? 'reg-confirm-error' : undefined}
-            />
-            {errors.confirm && <p id="reg-confirm-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{errors.confirm}</p>}
+        {inlineError && <p role="alert" tabIndex={-1} ref={focus.register('summary')} className="text-[12px] text-[#f87171] mb-3 -mt-2.5 outline-none">{inlineError}</p>}
 
-            {inlineError && <p role="alert" className="text-[12px] text-[#f87171] mb-3 -mt-2.5">{inlineError}</p>}
+        <button
+          type="submit"
+          className="btn btn-pri w-full h-[42px] justify-center text-[13.5px] mt-1 disabled:opacity-60 disabled:cursor-not-allowed"
+          disabled={isPending}
+        >
+          {isPending ? 'Creating account…' : 'Create account'}
+        </button>
+      </form>
 
-            <button
-              type="submit"
-              className="btn btn-pri w-full h-[42px] justify-center text-[13.5px] mt-1 disabled:opacity-60 disabled:cursor-not-allowed"
-              disabled={isPending}
-            >
-              {isPending ? 'Creating account…' : 'Create account'}
-            </button>
-          </form>
-
-          <p className="text-center text-[12.5px] text-text-2 mt-6">
-            Already have an account?{' '}
-            <Link to="/login" className="link">
-              Sign in
-            </Link>
-          </p>
-        </div>
-      </main>
-    </div>
+      <p className="text-center text-[12.5px] text-text-2 mt-6">
+        Already have an account?{' '}
+        <Link to="/login" className="link">
+          Sign in
+        </Link>
+      </p>
+    </AuthLayout>
   )
 }

@@ -6,6 +6,17 @@
 // string, so it keeps working if the wait-time phrasing ever changes.
 const DEFAULT_THROTTLE_MESSAGE = 'Too many attempts. Please wait about a minute and try again.'
 
+const SERVER_ERROR_MESSAGE = 'Something went wrong on our side. Please try again.'
+const NETWORK_ERROR_MESSAGE = "Can't reach the server. Check your connection."
+
+// Fixed, friendly copy for failures the user can do nothing specific about:
+// the server broke (5xx) or could not be reached. Never echo the raw detail.
+export function friendlyFailureMessage(payload) {
+  if (payload?.code === 'network_error') return NETWORK_ERROR_MESSAGE
+  if (typeof payload?.status === 'number' && payload.status >= 500) return SERVER_ERROR_MESSAGE
+  return null
+}
+
 export function isThrottled(payload) {
   return payload?.code === 'throttled' || payload?.status === 429
 }
@@ -39,6 +50,11 @@ export function throttleMessage(lead, payload) {
 export function splitServerErrors(payload, knownFields = [], throttleMessage = DEFAULT_THROTTLE_MESSAGE) {
   if (isThrottled(payload)) {
     return { fieldErrors: {}, inlineError: throttleMessage }
+  }
+
+  const friendly = friendlyFailureMessage(payload)
+  if (friendly) {
+    return { fieldErrors: {}, inlineError: friendly }
   }
 
   const errors = payload?.errors || {}

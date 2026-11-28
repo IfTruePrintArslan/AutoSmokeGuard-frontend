@@ -4,7 +4,8 @@ import { useDispatch, useSelector } from 'react-redux'
 import { validateEmail } from '../lib/validation'
 import { splitServerErrors, throttleMessage } from '../lib/formErrors'
 import { requestPasswordReset } from '../features/auth/authSlice'
-import AuthHero from '../components/auth/AuthHero'
+import AuthLayout from '../components/auth/AuthLayout'
+import useFocusRequest from '../components/auth/useFocusRequest'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 
 const inputCls = (hasError) =>
@@ -23,6 +24,7 @@ export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false)
   const [debugToken, setDebugToken] = useState(null)
 
+  const focus = useFocusRequest()
   const pending = status === 'pending'
 
   async function handleSubmit(e) {
@@ -30,6 +32,7 @@ export default function ForgotPasswordPage() {
     const err = validateEmail(email)
     if (err) {
       setError(err)
+      focus.focusNow('email')
       return
     }
     setError('')
@@ -44,98 +47,94 @@ export default function ForgotPasswordPage() {
         throttleMessage('Too many requests.', result.payload)
       )
       setError(fieldErrors.email || inlineError)
+      focus.focusAfterRender('email')
     }
   }
 
   return (
-    <div className="flex flex-col md:flex-row min-h-screen w-full bg-bg">
-      <AuthHero />
+    <AuthLayout>
+      {!sent ? (
+        <>
+          <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Reset your password</h1>
+          <p className="text-text-2 text-[13.5px] mt-[7px] mb-7">
+            Enter your email and we'll send you a reset link.
+          </p>
 
-      <main className="flex-1 flex items-center justify-center px-6 py-10 sm:px-8">
-        <div className="w-full max-w-[380px]">
-          {!sent ? (
-            <>
-              <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Reset your password</h1>
-              <p className="text-text-2 text-[13.5px] mt-[7px] mb-7">
-                Enter your email and we'll send you a reset link.
+          <form onSubmit={handleSubmit} noValidate>
+            <label htmlFor="forgot-email" className="block text-[12.5px] font-[560] mb-[7px] text-[#d4d4d4]">
+              Email
+            </label>
+            <input
+              id="forgot-email"
+              autoFocus
+              ref={focus.register('email')}
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              className={inputCls(!!error)}
+              value={email}
+              onChange={(e) => { dirty.current.email = true; setEmail(e.target.value); setError('') }}
+              onBlur={() => dirty.current.email && setError(validateEmail(email))}
+              aria-invalid={!!error}
+              aria-describedby={error ? 'forgot-email-error' : undefined}
+            />
+            {error && <p id="forgot-email-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{error}</p>}
+
+            <button
+              type="submit"
+              className="btn btn-pri w-full h-[42px] justify-center text-[13.5px] mt-1 disabled:opacity-60 disabled:cursor-not-allowed"
+              disabled={pending}
+            >
+              {pending ? 'Sending…' : 'Send reset link'}
+            </button>
+          </form>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-center w-11 h-11 rounded-full bg-accent-glow text-accent mb-5">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+
+          <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Check your inbox</h1>
+          <p className="text-text-2 text-[13.5px] mt-[7px] mb-7">
+            If an account exists for{' '}
+            <span className="font-[550] text-text">{email}</span>, a reset link is on its way.
+          </p>
+
+          {debugToken && (
+            <div className="card p-[14px] mb-6 text-[12.5px]">
+              <p className="text-text-2 mb-2">
+                Dev mode — no mail server is configured. Use this link to continue:
               </p>
-
-              <form onSubmit={handleSubmit} noValidate>
-                <label htmlFor="forgot-email" className="block text-[12.5px] font-[560] mb-[7px] text-[#d4d4d4]">
-                  Email
-                </label>
-                <input
-                  id="forgot-email"
-                  autoFocus
-                  type="email"
-                  autoComplete="email"
-                  placeholder="hamza@transport.gov.pk"
-                  className={inputCls(!!error)}
-                  value={email}
-                  onChange={(e) => { dirty.current.email = true; setEmail(e.target.value); setError('') }}
-                  onBlur={() => dirty.current.email && setError(validateEmail(email))}
-                  aria-invalid={!!error}
-                  aria-describedby={error ? 'forgot-email-error' : undefined}
-                />
-                {error && <p id="forgot-email-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{error}</p>}
-
-                <button
-                  type="submit"
-                  className="btn btn-pri w-full h-[42px] justify-center text-[13.5px] mt-1 disabled:opacity-60 disabled:cursor-not-allowed"
-                  disabled={pending}
-                >
-                  {pending ? 'Sending…' : 'Send reset link'}
-                </button>
-              </form>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center justify-center w-11 h-11 rounded-full bg-accent-glow text-accent mb-5">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </div>
-
-              <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Check your inbox</h1>
-              <p className="text-text-2 text-[13.5px] mt-[7px] mb-7">
-                We've sent a password reset link to{' '}
-                <span className="font-[550] text-text">{email}</span>.
-              </p>
-
-              {debugToken && (
-                <div className="card p-[14px] mb-6 text-[12.5px]">
-                  <p className="text-text-2 mb-2">
-                    Dev mode — no mail server is configured. Use this link to continue:
-                  </p>
-                  <Link
-                    to={`/reset-password?token=${encodeURIComponent(debugToken)}`}
-                    className="link break-all"
-                  >
-                    /reset-password?token={debugToken}
-                  </Link>
-                </div>
-              )}
-
-              <p className="text-[13.5px] text-text-2">
-                Didn't get it? Check spam or{' '}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => { setSent(false); setDebugToken(null) }}
-                >
-                  try again
-                </button>
-                .
-              </p>
-            </>
+              <Link
+                to={`/reset-password?token=${encodeURIComponent(debugToken)}`}
+                className="link break-all"
+              >
+                /reset-password?token={debugToken}
+              </Link>
+            </div>
           )}
 
-          <p className="text-center text-[12.5px] text-text-2 mt-6">
-            Remember your password?{' '}
-            <Link to="/login" className="link">Sign in</Link>
+          <p className="text-[13.5px] text-text-2">
+            Didn't get it? Check spam or{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={() => { setSent(false); setDebugToken(null) }}
+            >
+              try again
+            </button>
+            .
           </p>
-        </div>
-      </main>
-    </div>
+        </>
+      )}
+
+      <p className="text-center text-[12.5px] text-text-2 mt-6">
+        Remember your password?{' '}
+        <Link to="/login" className="link">Sign in</Link>
+      </p>
+    </AuthLayout>
   )
 }
