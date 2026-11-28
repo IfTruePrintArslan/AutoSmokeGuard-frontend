@@ -290,7 +290,7 @@ export default function Sidebar() {
           <div className="font-bold text-[14.5px] leading-none tracking-[-0.02em]">
             AutoSmoke<span className="text-[#a3a3a3]">Guard</span>
           </div>
-          <div className="text-[10.5px] text-[#6f6f6f] mt-[1px]">Emission monitoring</div>
+          <div className="text-[10.5px] text-muted mt-[1px]">Emission monitoring</div>
         </div>
 
         {/* Collapse/expand toggle — only rendered at ≥769px (a display:none
@@ -299,7 +299,7 @@ export default function Sidebar() {
           onClick={() => dispatch(toggleSidebarCollapse())}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           className={[
-            'relative group hidden min-[769px]:flex items-center justify-center rounded-[7px] text-[#6f6f6f]',
+            'relative group hidden min-[769px]:flex items-center justify-center rounded-[7px] text-muted',
             'hover:text-[#a3a3a3] hover:bg-[#1a1a1a] transition-colors',
             // When expanded: push it to the far right with ml-auto
             collapsed ? 'ml-[6px]' : 'ml-auto',
@@ -321,13 +321,13 @@ export default function Sidebar() {
       {/* Workspace section label — hidden at ≥769px when collapsed */}
       <div
         className={[
-          'text-[10.5px] font-semibold tracking-[0.09em] uppercase text-[#6f6f6f] px-[10px] pt-[14px] pb-[8px]',
+          'text-[10.5px] font-semibold tracking-[0.09em] uppercase text-muted px-[10px] pt-[14px] pb-[8px]',
           collapsed ? 'min-[769px]:hidden' : '',
         ].join(' ')}
       >
         Workspace
       </div>
-      <nav className="flex flex-col">
+      <nav aria-label="Primary" className="flex flex-col">
         <SideNavLink to="/dashboard" icon={<IconDashboard />} onNavigate={closeNav} collapsed={collapsed}>
           Dashboard
         </SideNavLink>
@@ -348,13 +348,13 @@ export default function Sidebar() {
       {/* System section label — hidden at ≥769px when collapsed */}
       <div
         className={[
-          'text-[10.5px] font-semibold tracking-[0.09em] uppercase text-[#6f6f6f] px-[10px] pt-[14px] pb-[8px]',
+          'text-[10.5px] font-semibold tracking-[0.09em] uppercase text-muted px-[10px] pt-[14px] pb-[8px]',
           collapsed ? 'min-[769px]:hidden' : '',
         ].join(' ')}
       >
         System
       </div>
-      <nav className="flex flex-col">
+      <nav aria-label="System" className="flex flex-col">
         <SideNavLink to="/settings" icon={<IconSettings />} onNavigate={closeNav} collapsed={collapsed}>
           Settings
         </SideNavLink>
@@ -393,7 +393,7 @@ export default function Sidebar() {
             style={{ flex: 1 }}
           >
             <b className="block text-[12.5px] font-semibold truncate">{displayName}</b>
-            <span className="text-[11px] text-[#6f6f6f] truncate block">{displaySub}</span>
+            <span className="text-[11px] text-muted truncate block">{displaySub}</span>
           </div>
 
           {/* Logout button — hidden at ≥769px when collapsed */}
