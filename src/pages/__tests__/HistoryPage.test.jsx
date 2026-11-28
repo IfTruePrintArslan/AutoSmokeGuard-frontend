@@ -97,6 +97,14 @@ describe('HistoryPage', () => {
     expect(region).toContainElement(screen.getByRole('table'))
   })
 
+  it('gives the action column a screen-reader-only header (no empty th)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [paginatedRow] })
+    renderHistoryPage()
+    await screen.findByRole('table')
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument()
+    screen.getAllByRole('columnheader').forEach((th) => expect(th.textContent.trim()).not.toBe(''))
+  })
+
   it('shows the empty state when count is 0', async () => {
     api.apiGet.mockResolvedValueOnce({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
 

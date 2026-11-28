@@ -161,7 +161,7 @@ export default function UploadQueue({ className = '' }) {
   return (
     <div className={`card flex flex-col min-h-0 ${className}`}>
       <div className="card-head shrink-0">
-        <h3>Upload queue</h3>
+        <h2 className="text-[13.5px] font-semibold">Upload queue</h2>
         <span className="text-[12px] text-text-2">
           {fileCount} file{fileCount !== 1 ? 's' : ''}
           {totalBytes > 0 ? ` · ${fmtSize(totalBytes)}` : ''}

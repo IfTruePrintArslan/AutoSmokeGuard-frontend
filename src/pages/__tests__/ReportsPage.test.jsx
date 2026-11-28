@@ -73,6 +73,14 @@ describe('ReportsPage', () => {
     expect(region).toContainElement(screen.getByRole('table'))
   })
 
+  it('gives the action column a screen-reader-only header (no empty th)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [reportRow] })
+    renderReportsPage()
+    await screen.findByText('smoking-truck.mp4')
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument()
+    screen.getAllByRole('columnheader').forEach((th) => expect(th.textContent.trim()).not.toBe(''))
+  })
+
   it('shows the SeverityBadge "Unknown" fallback when overall_severity is null', async () => {
     const noSeverityRow = {
       ...reportRow,

@@ -412,7 +412,7 @@ export default function HistoryPage() {
                   <th>Confidence</th>
                   <th>Status</th>
                   <th>Severity</th>
-                  <th></th>
+                  <th><span className="sr-only">Actions</span></th>
                 </tr>
                 {items.map((row) => (
                   <tr key={row.analysis_id}>
