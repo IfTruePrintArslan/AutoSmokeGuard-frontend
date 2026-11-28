@@ -487,6 +487,46 @@ describe('AnalysisIndexView server sync (B-L3-1/2/3)', () => {
   })
 })
 
+describe('AnalysisDetailView layout and counts (B-L7-3/4, B-L3-7)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('makes the detections table scroll region focusable, labelled, and labels counts precisely', async () => {
+    api.apiGet.mockResolvedValue(doneDetail)
+    renderAnalysisDetail('a1')
+    const region = await screen.findByRole('region', { name: /detections table/i })
+    expect(region).toHaveAttribute('tabindex', '0')
+    expect(screen.getByText('1 vehicle detection')).toBeInTheDocument()
+    expect(screen.getByText('smoke regions')).toBeInTheDocument()
+    expect(screen.getByTitle('clip.mp4')).toBeInTheDocument()
+  })
+
+  it('omits the timestamp column for still images', async () => {
+    api.apiGet.mockResolvedValue({
+      ...doneDetail,
+      media: { ...doneDetail.media, media_type: 'image' },
+      vehicles: [{ ...doneDetail.vehicles[0], timestamp_seconds: 0 }],
+    })
+    renderAnalysisDetail('a1')
+    await screen.findByRole('region', { name: /detections table/i })
+    expect(screen.queryByText('Timestamp')).not.toBeInTheDocument()
+    expect(screen.queryByText('0.0s')).not.toBeInTheDocument()
+  })
+
+  it('says "No smoke detected" for a done run with zero smoke regions', async () => {
+    api.apiGet.mockResolvedValue({
+      ...doneDetail,
+      total_smoke: 0,
+      overall_severity: 'none',
+      severity_counts: { low: 0, moderate: 0, high: 0 },
+    })
+    renderAnalysisDetail('a1')
+    expect(await screen.findByText('No smoke detected')).toBeInTheDocument()
+    expect(screen.queryByText('No detections yet.')).not.toBeInTheDocument()
+  })
+})
+
 describe('AnalysisDetailView recoverable connection state (D2)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
