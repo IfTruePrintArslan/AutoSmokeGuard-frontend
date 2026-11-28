@@ -271,7 +271,7 @@ function AnalysisIndexView() {
               <div className="card-head">
                 <h2 className="text-[13.5px] font-semibold">Recent analyses</h2>
               </div>
-              <div className="overflow-x-auto scroll-x-affordance" tabIndex={0} role="region" aria-label="Recent analyses table, scrollable">
+              <div className="relative overflow-x-auto scroll-x-affordance" tabIndex={0} role="region" aria-label="Recent analyses table, scrollable">
                 <table>
                   <tbody>
                     <tr>
