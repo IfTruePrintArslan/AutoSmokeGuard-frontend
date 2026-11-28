@@ -147,7 +147,7 @@ const uploadSlice = createSlice({
         if (item) {
           item.status = 'uploaded'
           item.progress = 100
-          item.sub = 'Uploaded · ready for analysis'
+          item.sub = 'Ready for analysis'
           item.media_id = media.media_id
           item.error = null
         }
