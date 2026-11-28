@@ -441,6 +441,9 @@ describe('SettingsPage', () => {
       const slider = screen.getByRole('slider', { name: 'Confidence threshold' })
       expect(slider).toHaveAttribute('aria-disabled', 'true')
       expect(slider.closest('[data-disabled]')).not.toBeNull()
+      // The dim applies to the control only; label and hint text stay at full contrast.
+      expect(slider.closest('.opacity-60')).not.toBeNull()
+      expect(screen.getByText('Confidence threshold').closest('.opacity-60')).toBeNull()
       expect(screen.queryByText('Runtime')).not.toBeInTheDocument()
       expect(screen.queryByText('Dice')).not.toBeInTheDocument()
     })
