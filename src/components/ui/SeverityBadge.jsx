@@ -7,7 +7,7 @@ import { sevClass, sevLabel } from '../../lib/severity'
 export default function SeverityBadge({ severity, className }) {
   if (!severity || severity === 'none') {
     return (
-      <span className={cn('sev', 'bg-[rgba(148,163,184,0.12)] text-muted', className)}>
+      <span className={cn('sev', 'bg-[rgba(148,163,184,0.12)] text-text-2', className)}>
         <i className="bg-muted" />
         {severity === 'none' ? 'None' : 'Unknown'}
       </span>
