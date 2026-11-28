@@ -527,6 +527,87 @@ describe('AnalysisDetailView layout and counts (B-L7-3/4, B-L3-7)', () => {
   })
 })
 
+describe('AnalysisDetailView expired media links', () => {
+  // Media URLs are signed and expire (backend common/media_signing.py). A
+  // page left open past `exp` holds <img>s the server answers with 403; the
+  // view must refetch the detail — which carries freshly signed URLs — once
+  // per failed URL, and must never loop on an image that is simply broken.
+  const STALE = '/media/analyses/a1/preview.jpg?exp=100&sig=old'
+  const FRESH = '/media/analyses/a1/preview.jpg?exp=200&sig=new'
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function mockDetail() {
+    const state = { fresh: false, detailCalls: 0 }
+    api.apiGet.mockImplementation((path) => {
+      if (path === '/api/analysis/a1') state.detailCalls += 1
+      return Promise.resolve({
+        ...doneDetailWithFrames,
+        preview_url: state.fresh ? FRESH : STALE,
+        annotated_frames: [state.fresh ? FRESH : STALE],
+      })
+    })
+    return state
+  }
+
+  it('refetches the detail once when the preview fails and swaps in the freshly signed URL', async () => {
+    const state = mockDetail()
+    renderAnalysisDetail('a1')
+
+    const preview = await screen.findByAltText('Annotated preview of clip.mp4')
+    // The signed query string must reach the <img> untouched.
+    expect(preview.getAttribute('src')).toMatch(/\/media\/analyses\/a1\/preview\.jpg\?exp=100&sig=old$/)
+    await act(async () => {})
+    const before = state.detailCalls
+
+    state.fresh = true
+    fireEvent.error(preview)
+
+    await waitFor(() =>
+      expect(screen.getByAltText('Annotated preview of clip.mp4').getAttribute('src')).toMatch(/sig=new$/)
+    )
+    expect(state.detailCalls).toBe(before + 1)
+  })
+
+  it('does not loop when the refreshed image fails too', async () => {
+    const state = mockDetail()
+    state.fresh = true
+    renderAnalysisDetail('a1')
+
+    const preview = await screen.findByAltText('Annotated preview of clip.mp4')
+    await act(async () => {})
+    const before = state.detailCalls
+
+    fireEvent.error(preview)
+    await waitFor(() => expect(state.detailCalls).toBe(before + 1))
+    // Same URL came back: the link was not the problem, so stop asking.
+    fireEvent.error(screen.getByAltText('Annotated preview of clip.mp4'))
+    fireEvent.error(screen.getByAltText('Annotated preview of clip.mp4'))
+    await act(async () => {})
+    expect(state.detailCalls).toBe(before + 1)
+  })
+
+  it('recovers a frame in the lightbox the same way', async () => {
+    const state = mockDetail()
+    renderAnalysisDetail('a1')
+
+    fireEvent.click(await screen.findByRole('button', { name: /open annotated frame viewer/i }))
+    const frame = await screen.findByAltText('Annotated frame 1 of 1')
+    await act(async () => {})
+    const before = state.detailCalls
+
+    state.fresh = true
+    fireEvent.error(frame)
+
+    await waitFor(() =>
+      expect(screen.getByAltText('Annotated frame 1 of 1').getAttribute('src')).toMatch(/sig=new$/)
+    )
+    expect(state.detailCalls).toBe(before + 1)
+  })
+})
+
 describe('AnalysisDetailView failed panel', () => {
   beforeEach(() => {
     vi.clearAllMocks()

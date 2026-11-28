@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import {
@@ -30,6 +30,7 @@ import { pushToast } from '../features/ui/uiSlice'
 import { isFinished } from '../lib/analysisStatus'
 import { fmtFixed } from '../lib/safe'
 import { apiDownload, mediaUrl } from '../lib/api'
+import useRefetchOnMediaError from '../hooks/useRefetchOnMediaError'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
 
 const SEVERITY_OPTIONS = [
@@ -201,6 +202,16 @@ export default function HistoryPage() {
   }
 
   const hasActiveFilters = FILTER_KEYS.some((k) => k !== 'ordering' && filters[k])
+
+  // Thumbnail URLs are signed and expire; a table left open long enough ends
+  // up with <img>s the server refuses. Refetching the current page hands back
+  // freshly signed URLs (at most once per failed URL).
+  const refetchPage = useCallback(() => {
+    // Same rule as the main fetch: an inverted date range sends nothing.
+    if (dateRangeInvalid) return
+    dispatch(fetchHistory({ page, page_size: pageSize, ...filters }))
+  }, [dispatch, page, pageSize, filters, dateRangeInvalid])
+  const onThumbError = useRefetchOnMediaError(refetchPage)
 
   const handleDelete = async () => {
     if (!deleteTarget) return
@@ -398,7 +409,12 @@ export default function HistoryPage() {
                     <td>
                       <div className="flex items-center gap-3">
                         {row.preview_url ? (
-                          <img src={mediaUrl(row.preview_url)} alt="" className="thumb object-cover" />
+                          <img
+                            src={mediaUrl(row.preview_url)}
+                            onError={() => onThumbError(row.preview_url)}
+                            alt=""
+                            className="thumb object-cover"
+                          />
                         ) : (
                           <div className="thumb" />
                         )}
