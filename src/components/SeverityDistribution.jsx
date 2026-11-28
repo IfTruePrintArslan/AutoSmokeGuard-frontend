@@ -34,6 +34,7 @@ export default function SeverityDistribution({
   title = 'Severity distribution',
   subtitle = 'All-time breakdown',
   unitLabel = 'analyses',
+  emptyLabel = 'No detections yet.',
   className = '',
 }) {
   const hasData = total > 0 && data.some((entry) => entry.value > 0)
@@ -50,7 +51,7 @@ export default function SeverityDistribution({
 
       {!hasData ? (
         <div className="flex-1 flex items-center justify-center text-[12.5px] text-muted px-[22px] text-center">
-          No detections yet.
+          {emptyLabel}
         </div>
       ) : (
         <>
