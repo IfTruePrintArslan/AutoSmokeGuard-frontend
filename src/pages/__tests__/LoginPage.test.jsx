@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import LoginPage from '../LoginPage'
 import authReducer from '../../features/auth/authSlice'
 import * as api from '../../lib/api'
@@ -125,5 +125,62 @@ describe('LoginPage', () => {
   it('has no "Continue with Google" button (dead control removed, D27)', () => {
     renderLoginPage()
     expect(screen.queryByRole('button', { name: /google/i })).not.toBeInTheDocument()
+  })
+
+  it('autofocuses the email field', () => {
+    renderLoginPage()
+    expect(screen.getByLabelText('Email')).toHaveFocus()
+  })
+
+  it('clears the stale server error when the user edits a field', async () => {
+    api.apiPost.mockRejectedValueOnce(
+      new api.ApiError({ status: 401, code: 'invalid_credentials', detail: 'Invalid credentials.' })
+    )
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.type(screen.getByLabelText('Email'), 'hamza@transport.gov.pk')
+    await user.type(screen.getByLabelText('Password'), 'wrongpass1')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+    expect(await screen.findByText('Invalid credentials.')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Email'), 'x')
+    expect(screen.queryByText('Invalid credentials.')).not.toBeInTheDocument()
+  })
+
+  it('returns to the original deep link including search and hash after login', async () => {
+    api.apiPost.mockResolvedValueOnce({ user: { email: 'a@b.com' }, access: 'a', refresh: 'r' })
+    function Where() {
+      const l = useLocation()
+      return <div data-testid="where">{`${l.pathname}${l.search}${l.hash}`}</div>
+    }
+    const store = configureStore({ reducer: { auth: authReducer } })
+    const from = { pathname: '/history', search: '?severity=high&page=2', hash: '#top' }
+    const user = userEvent.setup()
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={[{ pathname: '/login', state: { from } }]}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/history" element={<Where />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>
+    )
+    await user.type(screen.getByLabelText('Email'), 'hamza@transport.gov.pk')
+    await user.type(screen.getByLabelText('Password'), 'Passw0rd123')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+    expect(await screen.findByTestId('where')).toHaveTextContent('/history?severity=high&page=2#top')
+  })
+
+  it('states an accurate wait for an hourly 429', async () => {
+    api.apiPost.mockRejectedValueOnce(
+      new api.ApiError({ status: 429, code: 'throttled', detail: 'Request was throttled. Expected available in 3300 seconds.' })
+    )
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.type(screen.getByLabelText('Email'), 'hamza@transport.gov.pk')
+    await user.type(screen.getByLabelText('Password'), 'Passw0rd123')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+    expect(await screen.findByText(/about 55 minutes/i)).toBeInTheDocument()
   })
 })

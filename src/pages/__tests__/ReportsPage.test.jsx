@@ -64,6 +64,15 @@ describe('ReportsPage', () => {
     expect(screen.getByRole('link', { name: /view analysis/i })).toHaveAttribute('href', '/analysis/a1')
   })
 
+  it('wraps the table in a focusable, labelled scroll region (B-L7-4)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [reportRow] })
+    renderReportsPage()
+    await screen.findByText('smoking-truck.mp4')
+    const region = screen.getByRole('region', { name: /reports table/i })
+    expect(region).toHaveAttribute('tabindex', '0')
+    expect(region).toContainElement(screen.getByRole('table'))
+  })
+
   it('shows the SeverityBadge "Unknown" fallback when overall_severity is null', async () => {
     const noSeverityRow = {
       ...reportRow,

@@ -2,9 +2,10 @@ import { useEffect } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { logout } from '../../features/auth/authSlice'
-import { closeMobileNav, toggleSidebarCollapse } from '../../features/ui/uiSlice'
+import { closeMobileNav, toggleSidebarCollapse, SIDEBAR_COLLAPSED_KEY } from '../../features/ui/uiSlice'
 import { selectActiveJobCount, syncActiveJobs } from '../../features/analysis/analysisSlice'
 import useMediaQuery from '../../hooks/useMediaQuery'
+import { useModalFocusTrap } from '../../hooks/useModalFocusTrap'
 
 // Below this width the sidebar is an off-canvas drawer (see the
 // `min-[769px]:` Tailwind breakpoints used throughout this file); at or
@@ -180,15 +181,36 @@ export default function Sidebar() {
     return () => clearInterval(t)
   }, [dispatch, user])
 
-  // Esc closes the mobile drawer
+  // Drawer-as-modal: focus moves in on open, Tab is trapped, Esc closes, and
+  // focus returns to the hamburger on close. Only while it is actually the
+  // off-canvas drawer — never the desktop rail.
+  const drawerOpen = isDrawerViewport && mobileNavOpen
+  const asideRef = useModalFocusTrap(drawerOpen, closeNav)
+
+  // Lock background scroll while the drawer is open.
   useEffect(() => {
-    if (!mobileNavOpen) return
-    const onKey = (e) => {
-      if (e.key === 'Escape') dispatch(closeMobileNav())
+    if (!drawerOpen) return undefined
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [mobileNavOpen, dispatch])
+  }, [drawerOpen])
+
+  // Crossing up to the desktop breakpoint closes a stale open drawer so it
+  // doesn't reappear when shrinking back.
+  useEffect(() => {
+    if (!isDrawerViewport && mobileNavOpen) dispatch(closeMobileNav())
+  }, [isDrawerViewport, mobileNavOpen, dispatch])
+
+  // Persist the rail collapse across reloads.
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0')
+    } catch {
+      /* storage unavailable — non-fatal */
+    }
+  }, [collapsed])
 
   // Derive display values — fall back to static placeholder if no user
   const displayName = user?.full_name || 'Account'
@@ -211,6 +233,8 @@ export default function Sidebar() {
 
   return (
     <aside
+      ref={asideRef}
+      tabIndex={-1}
       // A closed off-canvas drawer is still in the DOM (it's animated via
       // transform, not unmounted), so without this it stays fully focusable
       // and in the tab order while invisible off-screen. `inert` removes it
@@ -269,8 +293,9 @@ export default function Sidebar() {
           <div className="text-[10.5px] text-[#6f6f6f] mt-[1px]">Emission monitoring</div>
         </div>
 
-        {/* Collapse/expand toggle — only visible at ≥769px */}
-        <button
+        {/* Collapse/expand toggle — only rendered at ≥769px (a display:none
+            control would be the focus trap's unfocusable first stop) */}
+        {!isDrawerViewport && <button
           onClick={() => dispatch(toggleSidebarCollapse())}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           className={[
@@ -290,7 +315,7 @@ export default function Sidebar() {
         >
           {collapsed ? <IconChevronRight /> : <IconChevronLeft />}
           <RailTooltip label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} />
-        </button>
+        </button>}
       </div>
 
       {/* Workspace section label — hidden at ≥769px when collapsed */}
