@@ -283,4 +283,19 @@ describe('HistoryPage', () => {
     expect(api.apiGet.mock.calls[0][0]).toContain('severity=none')
     expect(screen.getByRole('combobox', { name: /filter by severity/i })).toHaveTextContent('None (no smoke)')
   })
+
+  it('deep link to an out-of-range page clamps to the last page with no request storm (B-RB-1)', async () => {
+    api.apiGet.mockImplementation(async (path) => {
+      const q = new URLSearchParams(path.split('?')[1])
+      const pg = Number(q.get('page') || 1)
+      if (pg > 4) throw new api.ApiError({ status: 404, code: 'not_found', detail: 'Invalid page.' })
+      return { count: 32, page: pg, pages: 4, page_size: 10, results: [paginatedRow] }
+    })
+    const { store } = renderHistoryPage('/history?page=40&page_size=10')
+
+    await screen.findByText('clip.mp4')
+    await new Promise((r) => setTimeout(r, 100))
+    expect(store.getState().history.page).toBe(4)
+    expect(api.apiGet).toHaveBeenCalledTimes(3)
+  })
 })
