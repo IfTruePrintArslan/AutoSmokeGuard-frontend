@@ -56,18 +56,23 @@ test.describe('Settings — admin', () => {
     await expect(page.getByText(/settings saved/i)).toBeVisible()
   })
 
-  test('severity_low_max >= severity_moderate_max shows a validation error and does not save', async ({ page }) => {
+  test('severity_low_max >= severity_moderate_max shows an inline error, disables Save and sends nothing', async ({ page }) => {
     await page.goto('/settings')
+
+    const patches = []
+    page.on('request', (req) => {
+      if (req.method() === 'PATCH' && /\/api\/settings/.test(req.url())) patches.push(req.url())
+    })
 
     const lowSlider = page.getByRole('slider', { name: 'Severity — low max' })
     await lowSlider.focus()
     await page.keyboard.press('End') // jump to max (1.00) — guaranteed >= moderate max
 
-    await page.getByRole('button', { name: /save changes/i }).click()
-
     await expect(page.getByText(/low threshold must be less than the moderate threshold/i)).toBeVisible()
-    // No save round-trip should have happened — reloading must show the
-    // original (still-valid) persisted values, not 1.00.
+    await expect(page.getByRole('button', { name: /save changes/i })).toBeDisabled()
+    expect(patches, 'an invalid threshold pair must never be sent to the server').toHaveLength(0)
+
+    // Nothing was persisted — reloading must show the original (valid) value, not 1.00.
     await page.reload()
     const lowValueAfter = (await page.getByText('Severity — low max', { exact: true }).locator('xpath=..').locator('span.mono').textContent())?.trim()
     expect(lowValueAfter).not.toBe('1.00')

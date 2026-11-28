@@ -21,13 +21,15 @@ test.describe('Clean control', () => {
     const failed = await page.getByText('Analysis failed').isVisible().catch(() => false)
     expect(failed, 'Analysis pipeline reported "failed" for a known-clean sample').toBe(false)
 
-    const smokeCard = page.locator('.card', { hasText: 'Smoke regions' })
+    const smokeCard = page.locator('.card', { has: page.getByText('Smoke regions', { exact: true }) })
     await expect(smokeCard).toContainText('0')
 
     // No severity badge should claim low/moderate/high for a clean scene —
-    // it should render the neutral "Unknown" pill (severity is null/None).
-    const severityCard = page.locator('.card', { hasText: 'Overall severity' })
-    await expect(severityCard.locator('.sev')).toContainText(/unknown/i)
+    // a completed clean run must render exactly the neutral "None" pill
+    // (backend guarantees overall_severity 'none' for done clean runs; "Unknown"
+    // would mean severity was null, i.e. a regression of that contract).
+    const severityCard = page.locator('.card', { has: page.getByText('Overall severity', { exact: true }) })
+    await expect(severityCard.locator('.sev')).toHaveText(/^none$/i)
     await expect(severityCard.locator('.sev-low, .sev-mod, .sev-high')).toHaveCount(0)
   })
 })

@@ -81,7 +81,9 @@ test.describe('Upload and analysis', () => {
       .poll(async () => previewImg.evaluate((img) => img.naturalWidth), { timeout: 20_000 })
       .toBeGreaterThan(0)
 
-    const statCard = (label) => page.locator('.card', { hasText: label })
+    // Exact label match: other cards (e.g. the Detections table) mention
+    // "vehicle detections" in passing and would trip strict mode.
+    const statCard = (label) => page.locator('.card', { has: page.getByText(label, { exact: true }) })
     await expect(statCard('Vehicle detections')).toBeVisible()
     await expect(statCard('Smoke regions')).toBeVisible()
     await expect(statCard('Overall severity').locator('.sev')).toBeVisible()
