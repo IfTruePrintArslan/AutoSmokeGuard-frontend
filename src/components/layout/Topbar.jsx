@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 import { openMobileNav } from '../../features/ui/uiSlice'
 import { apiGet } from '../../lib/api'
@@ -15,6 +15,17 @@ const PAGE_LABELS = {
   '/reports': 'Reports',
   '/history': 'History',
   '/settings': 'Settings',
+  '/analysis/:analysisId': 'Analysis details',
+}
+
+// Resolves the breadcrumb label by matching the pathname against each
+// route pattern (so dynamic routes such as /analysis/:analysisId resolve).
+// Unknown paths keep the previous 'Dashboard' fallback.
+function pageLabelFor(pathname) {
+  for (const pattern of Object.keys(PAGE_LABELS)) {
+    if (matchPath({ path: pattern, end: true }, pathname)) return PAGE_LABELS[pattern]
+  }
+  return 'Dashboard'
 }
 
 /* ── Command palette — ⌘K / Ctrl+K, searches /api/history?search= ──
@@ -91,7 +102,7 @@ function CommandPalette({ onClose }) {
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search reports, vehicles…"
+            placeholder="Search analyses by filename…"
             aria-label="Search analyses by filename"
             className="flex-1 bg-transparent border-none outline-none text-[13.5px] text-text placeholder:text-muted"
           />
@@ -131,7 +142,7 @@ export default function Topbar() {
   const { pathname } = useLocation()
   const dispatch = useDispatch()
   const navigate = useNavigate()
-  const label = PAGE_LABELS[pathname] ?? 'Dashboard'
+  const label = pageLabelFor(pathname)
   const [paletteOpen, setPaletteOpen] = useState(false)
 
   useEffect(() => {
@@ -195,7 +206,7 @@ export default function Topbar() {
           <circle cx="11" cy="11" r="7" />
           <path d="m21 21-4.3-4.3" />
         </svg>
-        <span className="flex-1 truncate text-left">Search reports, vehicles…</span>
+        <span className="flex-1 truncate text-left">Search analyses by filename…</span>
         <kbd
           className="text-[10.5px] text-[#6f6f6f] px-[6px] py-[2px] rounded-[5px]"
           style={{
