@@ -45,7 +45,18 @@ describe('authSlice reducer', () => {
       error: null,
       fieldErrors: {},
       bootstrapped: false,
+      sessionEnded: false,
     })
+  })
+
+  it('authCleared flags sessionEnded only when there was a session, and login resets it', () => {
+    const anon = reducer(undefined, authCleared())
+    expect(anon.sessionEnded).toBe(false)
+    const live = reducer({ ...anon, user: { email: 'a@b.com' }, access: 'a' }, authCleared())
+    expect(live.sessionEnded).toBe(true)
+    expect(live.user).toBeNull()
+    const again = reducer(live, { type: login.fulfilled.type, payload: { user: { email: 'a@b.com' }, access: 'a', refresh: 'r' } })
+    expect(again.sessionEnded).toBe(false)
   })
 
   it('authCleared resets session fields but leaves bootstrapped untouched', () => {

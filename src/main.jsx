@@ -17,6 +17,15 @@ window.addEventListener('asg:unauthorized', () => {
   store.dispatch(authCleared())
 })
 
+// Multi-tab sync: another tab signing out (or its session dying) removes the
+// shared localStorage entry — sign this tab out too instead of leaving a stale
+// session on screen. `key === null` means storage.clear().
+window.addEventListener('storage', (e) => {
+  if ((e.key === null || e.key === 'asg_auth') && !e.newValue) {
+    store.dispatch(authCleared())
+  }
+})
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Provider store={store}>

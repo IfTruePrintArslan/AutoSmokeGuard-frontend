@@ -128,4 +128,72 @@ describe('api client', () => {
     expect(b).toEqual({ ok: 'two' })
     expect(hitCounts.refresh).toBe(1)
   })
+  describe('sign-out on any auth failure', () => {
+    it('signs out on a 401 with a non-token_not_valid code when the refresh fails (other-tab logout)', async () => {
+      writeAuth({ access: 'a', refresh: 'blacklisted', user: { email: 'a@b.com' } })
+      globalThis.fetch = vi.fn((url) => {
+        if (String(url).includes('/api/refresh-token')) {
+          return Promise.resolve(jsonResponse(401, { detail: 'Token is blacklisted.', code: 'token_not_valid' }))
+        }
+        return Promise.resolve(jsonResponse(401, { detail: 'Authentication credentials were not provided.', code: 'not_authenticated' }))
+      })
+      const handler = vi.fn()
+      window.addEventListener('asg:unauthorized', handler)
+      await expect(apiGet('/api/reports')).rejects.toBeInstanceOf(ApiError)
+      expect(handler).toHaveBeenCalledTimes(1)
+      expect(readAuth()).toBeNull()
+      window.removeEventListener('asg:unauthorized', handler)
+    })
+
+    it('signs out when the retry after a successful refresh is still 401 (inactive user)', async () => {
+      writeAuth({ access: 'a', refresh: 'r', user: { email: 'a@b.com' } })
+      let me = 0
+      globalThis.fetch = vi.fn((url) => {
+        if (String(url).includes('/api/refresh-token')) {
+          return Promise.resolve(jsonResponse(200, { access: 'new' }))
+        }
+        me += 1
+        return Promise.resolve(jsonResponse(401, { detail: 'User is inactive', code: 'authentication_failed' }))
+      })
+      const handler = vi.fn()
+      window.addEventListener('asg:unauthorized', handler)
+      await expect(apiGet('/api/me')).rejects.toMatchObject({ status: 401, code: 'authentication_failed' })
+      expect(me).toBe(2)
+      expect(handler).toHaveBeenCalledTimes(1)
+      expect(readAuth()).toBeNull()
+      window.removeEventListener('asg:unauthorized', handler)
+    })
+
+    it('does not sign out on a 401 from an auth:false request (wrong password)', async () => {
+      writeAuth({ access: 'a', refresh: 'r' })
+      globalThis.fetch = vi.fn().mockResolvedValue(
+        jsonResponse(401, { detail: 'Invalid credentials.', code: 'invalid_credentials' })
+      )
+      const handler = vi.fn()
+      window.addEventListener('asg:unauthorized', handler)
+      await expect(apiPost('/api/login', {}, { auth: false })).rejects.toMatchObject({ detail: 'Invalid credentials.' })
+      expect(handler).not.toHaveBeenCalled()
+      expect(readAuth()).not.toBeNull()
+      window.removeEventListener('asg:unauthorized', handler)
+    })
+  })
+
+  describe('non-JSON error bodies', () => {
+    const htmlResponse = (status) => ({ ok: false, status, text: async () => '<html>Bad Gateway</html>' })
+
+    it('shows a friendly message instead of raw HTML for a 502', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(htmlResponse(502))
+      let caught
+      try { await apiPost('/api/login', {}, { auth: false }) } catch (e) { caught = e }
+      expect(caught.detail).toBe('The server is temporarily unavailable (502). Please try again.')
+      expect(caught.detail).not.toContain('<')
+    })
+
+    it('uses a generic 4xx message for non-JSON client errors', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue(htmlResponse(404))
+      await expect(apiGet('/api/x', { auth: false })).rejects.toMatchObject({
+        detail: 'The request could not be completed (404). Please try again.',
+      })
+    })
+  })
 })
