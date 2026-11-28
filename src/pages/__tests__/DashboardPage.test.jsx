@@ -7,6 +7,7 @@ import DashboardPage from '../DashboardPage'
 import authReducer from '../../features/auth/authSlice'
 import dashboardReducer from '../../features/dashboard/dashboardSlice'
 import uploadReducer from '../../features/upload/uploadSlice'
+import DetectionsTooltip from '../../components/DetectionsTooltip'
 import * as api from '../../lib/api'
 
 vi.mock('../../lib/api', async () => {
@@ -194,6 +195,103 @@ describe('DashboardPage', () => {
       expect(api.apiGet).toHaveBeenCalledTimes(2)
       await advance(5500)
       expect(api.apiGet).toHaveBeenCalledTimes(3)
+    })
+  })
+
+  describe('charts, deltas and malformed data', () => {
+    const series = Array.from({ length: 6 }, (_, i) => day(String(10 + i).padStart(2, '0'), i + 1, i % 2))
+
+    it('renders every chart without recharts size warnings', async () => {
+      // jsdom has no layout; give containers the size a real browser would.
+      const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: 600, height: 300, top: 0, left: 0, right: 600, bottom: 300, x: 0, y: 0, toJSON() {},
+      })
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+      api.apiGet.mockResolvedValue(baseStats({ detections_over_time: series }))
+      renderDashboard()
+      await screen.findByText('Total analyses')
+      const sparse = baseStats({ detections_over_time: [day('10', 5)] })
+      api.apiGet.mockResolvedValue(sparse)
+      renderDashboard()
+      await screen.findAllByText('Total analyses')
+      const calls = [...warn.mock.calls, ...err.mock.calls].map((c) => c.join(' '))
+      warn.mockRestore()
+      err.mockRestore()
+      rect.mockRestore()
+      expect(calls.filter((c) => /width\(-?\d+\)|height\(-?\d+\)/.test(c))).toEqual([])
+    })
+
+    it('does not make chart SVGs keyboard tab stops and labels the charts', async () => {
+      api.apiGet.mockResolvedValue(baseStats({ detections_over_time: series }))
+      const { container } = renderDashboard()
+      await screen.findByText('Total analyses')
+      container.querySelectorAll('svg.recharts-surface').forEach((svg) => {
+        expect(svg.getAttribute('tabindex')).toBeNull()
+      })
+      expect(screen.getByRole('img', { name: /Vehicle detections per day/ })).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: /Severity distribution: Low 5/ })).toBeInTheDocument()
+    })
+
+    it('labels the donut with the 30-day window', async () => {
+      api.apiGet.mockResolvedValue(baseStats())
+      renderDashboard()
+      await screen.findByText('Total analyses')
+      expect(screen.getByText('Last 30 days')).toBeInTheDocument()
+      expect(screen.queryByText('All-time breakdown')).not.toBeInTheDocument()
+    })
+
+    it('renders zero, tiny and missing deltas neutrally', async () => {
+      api.apiGet.mockResolvedValue(baseStats({
+        totals: {
+          analyses: 12, high_severity: 2, reports: 8, avg_confidence: 0.87,
+          analyses_delta_pct: 0, high_delta_pct: -0.04, reports_delta_pct: null, confidence_delta_pct: 12.5,
+        },
+      }))
+      const { container } = renderDashboard()
+      await screen.findByText('Total analyses')
+      const text = container.textContent
+      expect(text).not.toMatch(/[▲▼] 0\.0%/)
+      expect(screen.getAllByText('0%')).toHaveLength(2)
+      expect(screen.getByText('—', { selector: 'span[title]' })).toBeInTheDocument()
+      expect(text).toMatch(/▲ 12\.5%/)
+    })
+
+    it('degrades gracefully on wrong-typed payloads', async () => {
+      api.apiGet.mockResolvedValue(baseStats({
+        totals: { analyses: 3, high_severity: 1, reports: 1, avg_confidence: 'abc' },
+        processing_queue: 'x',
+        recent_analyses: [null, { analysis_id: 'z', media: null, avg_confidence: 'n/a', status: 'done' }],
+        severity_distribution: 'nope',
+        detections_over_time: 'nope',
+      }))
+      renderDashboard()
+      expect(await screen.findByText('Total analyses')).toBeInTheDocument()
+      expect(screen.getByText('Nothing processing right now.')).toBeInTheDocument()
+    })
+
+    it('reads the donut centre from severity_total, falling back to the slice sum', async () => {
+      api.apiGet.mockResolvedValue(baseStats({ severity_total: 9 }))
+      const { unmount } = renderDashboard()
+      expect(await screen.findByText('flagged analyses')).toBeInTheDocument()
+      expect(screen.getByText('9', { selector: 'div[style]' })).toBeInTheDocument()
+      unmount()
+
+      api.apiGet.mockResolvedValue(baseStats())
+      renderDashboard()
+      expect(await screen.findByText('12', { selector: 'div[style]' })).toBeInTheDocument()
+    })
+
+    it('words the chart tooltip as vehicle detections', () => {
+      render(
+        <DetectionsTooltip
+          active
+          label="Feb 10"
+          payload={[{ dataKey: 'detections', value: 1 }, { dataKey: 'high', value: 3 }]}
+        />
+      )
+      expect(screen.getByText('1 vehicle detection')).toBeInTheDocument()
+      expect(screen.getByText('3 with high-severity smoke')).toBeInTheDocument()
     })
   })
 })
