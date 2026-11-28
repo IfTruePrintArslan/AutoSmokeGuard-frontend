@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { logout } from '../../features/auth/authSlice'
 import { closeMobileNav, toggleSidebarCollapse } from '../../features/ui/uiSlice'
-import { selectActiveJobCount } from '../../features/analysis/analysisSlice'
+import { selectActiveJobCount, syncActiveJobs } from '../../features/analysis/analysisSlice'
 import useMediaQuery from '../../hooks/useMediaQuery'
 
 // Below this width the sidebar is an off-canvas drawer (see the
@@ -168,6 +168,17 @@ export default function Sidebar() {
   const drawerClosed = isDrawerViewport && !mobileNavOpen
 
   const closeNav = () => dispatch(closeMobileNav())
+
+  // Jobs started elsewhere (other tab, API, before a reload) never enter the
+  // tracked set on their own — sync it so the "N running" badge is truthful.
+  useEffect(() => {
+    if (!user) return undefined
+    dispatch(syncActiveJobs())
+    const t = setInterval(() => {
+      if (!document.hidden) dispatch(syncActiveJobs())
+    }, 10000)
+    return () => clearInterval(t)
+  }, [dispatch, user])
 
   // Esc closes the mobile drawer
   useEffect(() => {

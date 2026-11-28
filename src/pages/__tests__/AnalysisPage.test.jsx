@@ -444,6 +444,49 @@ describe('AnalysisIndexView polling (D4)', () => {
   })
 })
 
+describe('AnalysisIndexView server sync (B-L3-1/2/3)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('promotes server-side running rows into "In progress" with filename', async () => {
+    const row = {
+      analysis_id: 'srv1',
+      status: 'running',
+      progress: 30,
+      media: { filename: 'other_tab.mp4' },
+    }
+    api.apiGet.mockImplementation((path) => {
+      if (path.startsWith('/api/status/')) {
+        return Promise.resolve({ job_id: 'srv1', analysis_id: 'srv1', status: 'running', progress: 35, stage: 'segmenting frames' })
+      }
+      return Promise.resolve({ count: 1, page: 1, pages: 1, page_size: 20, results: [row] })
+    })
+    const { store } = renderAnalysisIndex({ analysis: preloadedAnalysisState() })
+    expect(await screen.findByText('In progress')).toBeInTheDocument()
+    await waitFor(() => expect(store.getState().analysis.polling.srv1).toBeTruthy())
+    expect(store.getState().analysis.polling.srv1.filename).toBe('other_tab.mp4')
+    expect((await screen.findAllByText('other_tab.mp4')).length).toBeGreaterThan(1)
+  })
+
+  it('refetches history when a tracked job reaches a terminal state', async () => {
+    api.apiGet.mockImplementation((path) => {
+      if (path === '/api/status/j9') {
+        return Promise.resolve({ job_id: 'j9', analysis_id: 'j9', status: 'done', progress: 100, stage: 'done' })
+      }
+      return Promise.resolve({ count: 0, page: 1, pages: 1, page_size: 20, results: [] })
+    })
+    renderAnalysisIndex({
+      analysis: preloadedAnalysisState({
+        polling: { j9: { job_id: 'j9', analysis_id: 'j9', status: 'running', progress: 5, stage: 'queued' } },
+      }),
+    })
+    await waitFor(() => expect(api.apiGet).toHaveBeenCalledWith('/api/status/j9'))
+    const historyCalls = () => api.apiGet.mock.calls.filter(([p]) => p.startsWith('/api/history?') && p.includes('page_size=20')).length
+    await waitFor(() => expect(historyCalls()).toBeGreaterThanOrEqual(2))
+  })
+})
+
 describe('AnalysisDetailView recoverable connection state (D2)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
