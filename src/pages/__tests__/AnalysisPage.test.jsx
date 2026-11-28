@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
@@ -589,6 +589,71 @@ describe('AnalysisDetailView recoverable connection state (D2)', () => {
     fireEvent.click(screen.getByRole('button', { name: /retry/i }))
     expect(store.getState().analysis.pollErrors.a1).toBeUndefined()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // Status requests hang, so the poller never lands a reading of its own:
+  // every progress value these tests see is one they dispatched. Dispatches
+  // go through act() so each render lands before the assertions run.
+  const hangStatusPolls = () =>
+    api.apiGet.mockImplementation((url) =>
+      url.startsWith('/api/status/') ? new Promise(() => {}) : Promise.resolve(runningDetail)
+    )
+  const dispatchIn = (store, action) => act(() => {
+    store.dispatch(action)
+  })
+  const livePoll = (store, progress, stage) =>
+    dispatchIn(store, {
+      type: 'analysis/pollStatus/fulfilled',
+      payload: { job_id: 'a1', analysis_id: 'a1', status: 'running', progress, stage, started_at: runningDetail.start_time, ended_at: null },
+      meta: { arg: 'a1' },
+    })
+  const failPolls = (store) =>
+    [0, 1, 2].forEach(() =>
+      dispatchIn(store, {
+        type: 'analysis/pollStatus/rejected',
+        payload: { job_id: 'a1', detail: 'Network error', code: null, status: 0 },
+        meta: { arg: 'a1' },
+      })
+    )
+
+  it('Retry keeps the last known progress and stage until the next status answer (never regresses)', async () => {
+    hangStatusPolls()
+    const { store } = renderAnalysisDetail('a1')
+    await screen.findByRole('progressbar')
+
+    livePoll(store, 45, 'segmenting')
+    expect(await screen.findByText('segmenting…')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45')
+
+    failPolls(store)
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+    // The reconnecting poll is in flight; no new reading yet.
+    dispatchIn(store, { type: 'analysis/pollStatus/pending', meta: { arg: 'a1' } })
+
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45')
+    expect(screen.getByText('segmenting…')).toBeInTheDocument()
+    expect(screen.queryByText('Processing…')).not.toBeInTheDocument()
+
+    livePoll(store, 50, 'segmenting')
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+  })
+
+  it('a missing live entry mid-run does not fall back to the page-load snapshot (45% must not drop to the detail value)', async () => {
+    hangStatusPolls()
+    const { store } = renderAnalysisDetail('a1')
+    await screen.findByRole('progressbar')
+
+    livePoll(store, 45, 'segmenting')
+    await screen.findByText('segmenting…')
+
+    // The tracked entry is dropped while the job is still running. The bar
+    // must keep the last live reading, not runningDetail.progress (40) and
+    // the generic "Processing" stage.
+    dispatchIn(store, { type: 'analysis/clearPolling', payload: 'a1' })
+
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45')
+    expect(screen.getByText('segmenting…')).toBeInTheDocument()
   })
 })
 
