@@ -29,6 +29,15 @@ function shortId(id) {
   return id ? id.slice(0, 8) : '—'
 }
 
+// Edge shadows appear only on the side that has more content to scroll to.
+const SCROLL_SHADOW_STYLE = {
+  background:
+    'linear-gradient(to right, var(--color-bg-2, #111) 30%, transparent) left center / 24px 100% no-repeat local, ' +
+    'linear-gradient(to left, var(--color-bg-2, #111) 30%, transparent) right center / 24px 100% no-repeat local, ' +
+    'radial-gradient(farthest-side at 0 50%, rgba(0,0,0,0.35), transparent) left center / 10px 100% no-repeat scroll, ' +
+    'radial-gradient(farthest-side at 100% 50%, rgba(0,0,0,0.35), transparent) right center / 10px 100% no-repeat scroll',
+}
+
 export default function ReportsPage() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
@@ -101,7 +110,13 @@ export default function ReportsPage() {
         />
       ) : (
         <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
+          <div
+            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text-3"
+            style={SCROLL_SHADOW_STYLE}
+            role="region"
+            aria-label="Reports table"
+            tabIndex={0}
+          >
             <table>
               <tbody>
                 <tr>
