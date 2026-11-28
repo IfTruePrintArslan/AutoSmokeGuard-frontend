@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
@@ -28,6 +28,13 @@ function renderHistoryPage(initialEntry = '/history', preloadedState) {
     </Provider>
   )
   return { store, ...utils }
+}
+
+
+function mockNarrow() {
+  window.matchMedia = vi.fn().mockImplementation((q) => ({
+    matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {},
+  }))
 }
 
 const paginatedRow = {
@@ -193,7 +200,7 @@ describe('HistoryPage', () => {
   })
 
   it('refetches when a filter (debounced search) changes', async () => {
-    api.apiGet.mockResolvedValue({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
+    api.apiGet.mockResolvedValue({ count: 1, page: 1, pages: 1, page_size: 10, results: [paginatedRow] })
     const user = userEvent.setup()
 
     renderHistoryPage()
@@ -327,5 +334,113 @@ describe('HistoryPage', () => {
     await new Promise((r) => setTimeout(r, 100))
     expect(store.getState().history.page).toBe(4)
     expect(api.apiGet).toHaveBeenCalledTimes(3)
+  })
+
+  it('opens the analysis when the row is clicked, but not when an inner button is (UX-33)', async () => {
+    api.apiGet.mockResolvedValue({
+      count: 1, page: 1, pages: 1, page_size: 10,
+      results: [{ ...paginatedRow, report: { report_id: 'r1' } }],
+    })
+    function Where() { return <div data-testid="where">{useLocation().pathname}</div> }
+    const store = configureStore({ reducer: { history: historyReducer } })
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/history']}>
+          <HistoryPage />
+          <Where />
+        </MemoryRouter>
+      </Provider>
+    )
+    const cell = (await screen.findByText('Done')).closest('td')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'PDF' }))
+    expect(screen.getByTestId('where')).toHaveTextContent('/history')
+    await user.click(cell)
+    expect(screen.getByTestId('where')).toHaveTextContent('/analysis/a1')
+  })
+
+  it('has a real link in the Source cell for keyboard users (UX-33)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [paginatedRow] })
+    renderHistoryPage()
+    expect(await screen.findByRole('link', { name: 'clip.mp4' })).toHaveAttribute('href', '/analysis/a1')
+  })
+
+  it('empty history with no filters shows one empty state and no filter bar (UX-33)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
+    renderHistoryPage()
+    expect(await screen.findByText('No analyses yet')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Search')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('empty results with filters keep the bar and offer one Clear filters (UX-33)', async () => {
+    api.apiGet.mockResolvedValue({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
+    renderHistoryPage('/history?severity=high')
+    expect(await screen.findByText('No analyses match these filters')).toBeInTheDocument()
+    expect(screen.getByLabelText('Search')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Clear filters' })).toHaveLength(1)
+  })
+
+  it('lays the filter bar out on a grid and darkens the date pickers (UX-32)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [paginatedRow] })
+    renderHistoryPage()
+    await screen.findByText('clip.mp4')
+    const bar = screen.getByLabelText('Search').closest('.card')
+    expect(bar.className).toMatch(/grid-cols-2/)
+    expect(screen.getByLabelText('From').className).toMatch(/color-scheme:dark/)
+  })
+
+  it('keeps dates on one line and the Actions column pinned (UX-31)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [paginatedRow] })
+    renderHistoryPage()
+    await screen.findByText('clip.mp4')
+    const dateCell = screen.getAllByRole('cell')[1]
+    expect(dateCell.className).toMatch(/whitespace-nowrap/)
+    expect(screen.getByRole('region', { name: /analysis history table/i }).className).toMatch(/td:last-child\]:sticky/)
+  })
+
+  describe('below sm (stacked cards)', () => {
+    afterEach(() => { delete window.matchMedia })
+
+    it('refetches once when a card thumbnail fails (signed link expired)', async () => {
+      mockNarrow()
+      const page = (u) => ({ count: 1, page: 1, pages: 1, page_size: 10, results: [{ ...paginatedRow, preview_url: u }] })
+      api.apiGet.mockResolvedValueOnce(page('/media/p.jpg?exp=1&sig=old')).mockResolvedValue(page('/media/p.jpg?exp=2&sig=new'))
+      const { container } = renderHistoryPage()
+      await screen.findByText('clip.mp4')
+      await act(async () => {})
+      const before = api.apiGet.mock.calls.length
+      fireEvent.error(container.querySelector('img.thumb'))
+      await waitFor(() => expect(container.querySelector('img.thumb').getAttribute('src')).toMatch(/sig=new$/))
+      expect(api.apiGet.mock.calls.length).toBe(before + 1)
+    })
+
+    it('renders cards with actions and no table, and the card opens the analysis', async () => {
+      mockNarrow()
+      api.apiGet.mockResolvedValue({
+        count: 1, page: 1, pages: 1, page_size: 10,
+        results: [{ ...paginatedRow, report: { report_id: 'r1' } }],
+      })
+      function Where() { return <div data-testid="where">{useLocation().pathname}</div> }
+      const store = configureStore({ reducer: { history: historyReducer } })
+      render(
+        <Provider store={store}>
+          <MemoryRouter initialEntries={['/history']}>
+            <HistoryPage />
+            <Where />
+          </MemoryRouter>
+        </Provider>
+      )
+      const link = await screen.findByRole('link', { name: 'clip.mp4' })
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Done')).toBeInTheDocument()
+      expect(screen.getByText('High')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'PDF' }))
+      expect(screen.getByTestId('where')).toHaveTextContent('/history')
+      await user.click(link.closest('li'))
+      expect(screen.getByTestId('where')).toHaveTextContent('/analysis/a1')
+    })
   })
 })

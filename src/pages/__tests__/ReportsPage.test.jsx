@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -116,5 +116,53 @@ describe('ReportsPage', () => {
     renderReportsPage()
 
     expect(await screen.findByText(/no reports yet/i)).toBeInTheDocument()
+  })
+
+  it('leads each row with the source filename and keeps the short id secondary (UX-34)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [reportRow] })
+    renderReportsPage()
+    const name = await screen.findByText('smoking-truck.mp4')
+    const cell = name.closest('td')
+    expect(cell).toHaveTextContent('#r1')
+    expect(screen.queryByRole('columnheader', { name: 'Source' })).not.toBeInTheDocument()
+  })
+
+  it('empty state says reports are created automatically (UX-34)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
+    renderReportsPage()
+    expect(await screen.findByText(/created automatically when an analysis finishes/i)).toBeInTheDocument()
+    expect(screen.queryByText(/generate a pdf/i)).not.toBeInTheDocument()
+  })
+
+  it('uses the custom rows-per-page select, not a native one (UX-33)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [reportRow] })
+    renderReportsPage()
+    await screen.findByText('smoking-truck.mp4')
+    expect(document.querySelector('select')).toBeNull()
+    expect(screen.getByRole('combobox', { name: /rows per page/i })).toHaveTextContent('10')
+  })
+
+  it('keeps the Actions column pinned inside the scroll region (UX-31)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [reportRow] })
+    renderReportsPage()
+    await screen.findByText('smoking-truck.mp4')
+    expect(screen.getByRole('region', { name: /reports table/i }).className).toMatch(/th:last-child\]:sticky/)
+  })
+
+  describe('below sm (stacked cards)', () => {
+    afterEach(() => { delete window.matchMedia })
+
+    it('renders cards with Download and View analysis buttons and no table', async () => {
+      window.matchMedia = vi.fn().mockImplementation((q) => ({
+        matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {},
+      }))
+      api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [reportRow] })
+      renderReportsPage()
+      expect(await screen.findByRole('link', { name: 'smoking-truck.mp4' })).toHaveAttribute('href', '/analysis/a1')
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('#r1')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'View analysis' })).toBeInTheDocument()
+    })
   })
 })
