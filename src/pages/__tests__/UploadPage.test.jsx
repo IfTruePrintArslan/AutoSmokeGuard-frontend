@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom'
@@ -171,6 +171,60 @@ describe('UploadPage', () => {
     expect(labels.map((l) => l.textContent)).toEqual(['Low', 'Balanced', 'Strict'])
 
     expect(screen.getByText(/stricter requires higher-confidence/i)).toBeInTheDocument()
+  })
+
+  describe('upload dropzone keyboard and pointer access (B-L7-12)', () => {
+    it('is a non-interactive group with exactly one focusable control, the browse button', async () => {
+      renderUploadPage()
+
+      const zone = await screen.findByRole('group', { name: 'Upload media' })
+      // No interactive role or tab stop on the container itself: that is what
+      // made axe report nested-interactive around the browse control.
+      expect(zone).not.toHaveAttribute('role', 'button')
+      expect(zone).not.toHaveAttribute('tabindex')
+      expect(zone.querySelectorAll('[role="button"], [tabindex]')).toHaveLength(0)
+
+      const browse = within(zone).getByRole('button', { name: 'browse files' })
+      expect(browse.tagName).toBe('BUTTON')
+      expect(browse).toHaveAttribute('type', 'button')
+      expect(browse).not.toHaveAttribute('tabindex', '-1')
+    })
+
+    it('opens the file picker from the browse button (keyboard-activatable native button)', async () => {
+      renderUploadPage()
+
+      const input = document.querySelector('input[type="file"]')
+      const pickerSpy = vi.spyOn(input, 'click').mockImplementation(() => {})
+      const browse = await screen.findByRole('button', { name: 'browse files' })
+
+      fireEvent.click(browse)
+
+      expect(pickerSpy).toHaveBeenCalledTimes(1)
+      pickerSpy.mockRestore()
+    })
+
+    it('still opens the file picker when the dropzone itself is clicked', async () => {
+      renderUploadPage()
+
+      const input = document.querySelector('input[type="file"]')
+      const pickerSpy = vi.spyOn(input, 'click').mockImplementation(() => {})
+      const zone = await screen.findByRole('group', { name: 'Upload media' })
+
+      fireEvent.click(zone)
+
+      expect(pickerSpy).toHaveBeenCalledTimes(1)
+      pickerSpy.mockRestore()
+    })
+
+    it('still accepts a drag-and-drop of files onto the dropzone', async () => {
+      const { store } = renderUploadPage()
+      const zone = await screen.findByRole('group', { name: 'Upload media' })
+
+      fireEvent.drop(zone, { dataTransfer: { files: [makeFile('dropped.mp4', 1024)] } })
+
+      expect(await screen.findByText('dropped.mp4')).toBeInTheDocument()
+      expect(store.getState().upload.items.some((i) => i.name === 'dropped.mp4')).toBe(true)
+    })
   })
 
   describe('Start analysis when the media already has a run in flight (B-L3-6)', () => {
