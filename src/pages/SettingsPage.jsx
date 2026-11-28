@@ -83,8 +83,14 @@ function ChipEditor({ label, values, onChange, disabled, fieldError, whitelist }
     setInput('')
     setLocalError('')
   }
-  const removeChip = (v) => onChange(values.filter((x) => x !== v))
-  const shownError = localError || fieldError
+  const removeChip = (v) => {
+    // The list changed, so any error about a rejected token is stale.
+    setLocalError('')
+    onChange(values.filter((x) => x !== v))
+  }
+  // A token error belongs to the text still sitting in the input; once that is
+  // gone, list-level errors (e.g. "At least one format is required.") win.
+  const shownError = input.trim() ? localError || fieldError : fieldError
 
   return (
     <div>
