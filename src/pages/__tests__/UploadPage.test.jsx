@@ -213,4 +213,26 @@ describe('UploadPage', () => {
       expect(toasts.some((m) => /failed to start/i.test(m))).toBe(false)
     })
   })
+
+  it('initialises the panel from system settings, shows "Using system defaults", and Custom + Reset after a change (B-L6-4)', async () => {
+    api.apiGet.mockResolvedValue({
+      allowed_image_formats: ['jpg'], allowed_video_formats: ['mp4'], max_upload_mb: 512,
+      smoke_mask_threshold: 0.7, frame_sample_rate: 10, auto_generate_pdf: false,
+    })
+    const { store } = renderUploadPage()
+    expect(await screen.findByText('Using system defaults')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('slider', { name: /smoke sensitivity/i })).toHaveAttribute('aria-valuenow', '90')
+    )
+    expect(screen.getByLabelText('Auto-generate PDF report')).not.toBeChecked()
+    expect(store.getState().analysis.settings.sensitivity).toBeNull()
+
+    fireEvent.click(screen.getByLabelText('Auto-generate PDF report'))
+    expect(await screen.findByText('Custom')).toBeInTheDocument()
+    expect(store.getState().analysis.settings.autoPdf).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: /reset to defaults/i }))
+    expect(await screen.findByText('Using system defaults')).toBeInTheDocument()
+    expect(store.getState().analysis.settings.autoPdf).toBeNull()
+  })
 })
