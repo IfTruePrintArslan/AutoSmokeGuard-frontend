@@ -241,12 +241,23 @@ describe('DashboardPage', () => {
       api.apiGet.mockResolvedValue(baseStats())
       renderDashboard()
       await screen.findByText('Total analyses')
-      await act(async () => { screen.getByRole('button', { name: 'Show the last 90 days' }).click() })
+      await act(async () => { screen.getByRole('button', { name: '90d (last 90 days)' }).click() })
       expect(api.apiGet).toHaveBeenCalledWith('/api/dashboard/stats?days=90')
-      await act(async () => { screen.getByRole('button', { name: 'Show the last 365 days' }).click() })
+      await act(async () => { screen.getByRole('button', { name: '1y (last 365 days)' }).click() })
       expect(api.apiGet).toHaveBeenCalledWith('/api/dashboard/stats?days=365')
-      expect(screen.getByRole('button', { name: 'Show the last 365 days' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('button', { name: '1y (last 365 days)' })).toHaveAttribute('aria-pressed', 'true')
       expect(screen.getByText('Last 365 days')).toBeInTheDocument()
+    })
+
+    it('range button accessible names contain the visible label (WCAG 2.5.3 label-in-name)', async () => {
+      api.apiGet.mockResolvedValue(baseStats())
+      renderDashboard()
+      await screen.findByText('Total analyses')
+      for (const visible of ['30d', '90d', '1y']) {
+        const btn = screen.getByRole('button', { name: new RegExp(`^${visible}\\b`) })
+        expect(btn).toHaveTextContent(visible)
+        expect(btn).toHaveAttribute('aria-pressed')
+      }
     })
 
     it('hides the upload queue card when nothing is queued and offers an upload link', async () => {
