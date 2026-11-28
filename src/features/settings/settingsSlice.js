@@ -7,11 +7,18 @@ const initialState = {
   error: null,
   fieldErrors: {},
   saveStatus: 'idle',
+  // Server's current SettingsObj after a 409 settings_conflict, else null.
+  conflict: null,
 }
 
 function extractRejection(err) {
   if (err instanceof ApiError) {
-    return { detail: err.detail, code: err.code, errors: err.fieldErrors }
+    return {
+      detail: err.detail,
+      code: err.code,
+      errors: err.fieldErrors,
+      current: err.code === 'settings_conflict' ? err.body?.current ?? null : null,
+    }
   }
   return { detail: err?.message || 'Something went wrong.', code: null, errors: {} }
 }
@@ -45,6 +52,16 @@ const settingsSlice = createSlice({
     clearFieldErrors(state) {
       state.fieldErrors = {}
     },
+    // "Reload latest": adopt the server's copy from a conflict as the data.
+    adoptConflict(state) {
+      if (state.conflict) state.data = state.conflict
+      state.conflict = null
+      state.saveStatus = 'idle'
+      state.error = null
+    },
+    dismissConflict(state) {
+      state.conflict = null
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -64,6 +81,7 @@ const settingsSlice = createSlice({
         state.saveStatus = 'pending'
         state.error = null
         state.fieldErrors = {}
+        state.conflict = null
       })
       .addCase(saveSettings.fulfilled, (state, action) => {
         state.saveStatus = 'fulfilled'
@@ -71,11 +89,17 @@ const settingsSlice = createSlice({
       })
       .addCase(saveSettings.rejected, (state, action) => {
         state.saveStatus = 'rejected'
+        if (action.payload?.code === 'settings_conflict' && action.payload.current) {
+          state.conflict = action.payload.current
+          state.error = null
+          state.fieldErrors = {}
+          return
+        }
         state.error = action.payload?.detail || 'Failed to save settings.'
         state.fieldErrors = action.payload?.errors || {}
       })
   },
 })
 
-export const { clearFieldErrors } = settingsSlice.actions
+export const { clearFieldErrors, adoptConflict, dismissConflict } = settingsSlice.actions
 export default settingsSlice.reducer

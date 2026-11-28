@@ -6,7 +6,12 @@ import { Switch } from '../components/ui/switch'
 import Spinner from '../components/ui/Spinner'
 import Skeleton from '../components/ui/Skeleton'
 import ErrorState from '../components/ui/ErrorState'
-import { fetchSettings, saveSettings, clearFieldErrors } from '../features/settings/settingsSlice'
+import {
+  fetchSettings, saveSettings, clearFieldErrors, adoptConflict, dismissConflict,
+} from '../features/settings/settingsSlice'
+import {
+  RULES, FORMAT_FIELDS, normalizeFormat, formatTokenError, validateSettings,
+} from '../lib/settingsRules'
 import { logout } from '../features/auth/authSlice'
 import { pushToast } from '../features/ui/uiSlice'
 
@@ -29,22 +34,57 @@ function fmtMetric(v) {
   return typeof v === 'number' && Number.isFinite(v) ? v.toFixed(2) : '—'
 }
 
+const FORMAT_LABELS = {
+  allowed_image_formats: 'Allowed image formats',
+  allowed_video_formats: 'Allowed video formats',
+  auto_generate_pdf: 'Auto-generate PDF report',
+}
+
+function fmtValue(v) {
+  if (Array.isArray(v)) return v.join(', ') || 'none'
+  if (typeof v === 'boolean') return v ? 'on' : 'off'
+  return String(v)
+}
+
 function slug(label) {
   return label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 }
 
 /* ── Comma-chip editor for the two allowed-format lists ── */
-function ChipEditor({ label, values, onChange, disabled, fieldError }) {
+function ChipEditor({ label, values, onChange, disabled, fieldError, whitelist }) {
   const [input, setInput] = useState('')
+  const [localError, setLocalError] = useState('')
   const id = `field-${slug(label)}`
 
+  // Accepts one token or a pasted "jpg, png" list. Every token is normalized
+  // (trim, strip leading dot, lower-case) and validated; the first problem
+  // aborts the whole add so a half-valid paste never lands partially.
   const addChip = () => {
-    const v = input.trim().toLowerCase().replace(/^\.+/, '')
-    if (!v) return
-    if (!values.includes(v)) onChange([...values, v])
+    const tokens = input.split(',').map(normalizeFormat).filter(Boolean)
+    if (tokens.length === 0) {
+      setInput('')
+      setLocalError('')
+      return
+    }
+    const next = [...values]
+    for (const t of tokens) {
+      const problem = formatTokenError(t, whitelist)
+      if (problem) {
+        setLocalError(problem)
+        return
+      }
+      if (next.includes(t)) {
+        setLocalError(`"${t}" is already in the list.`)
+        return
+      }
+      next.push(t)
+    }
+    onChange(next)
     setInput('')
+    setLocalError('')
   }
   const removeChip = (v) => onChange(values.filter((x) => x !== v))
+  const shownError = localError || fieldError
 
   return (
     <div>
@@ -72,25 +112,29 @@ function ChipEditor({ label, values, onChange, disabled, fieldError }) {
           <input
             id={id}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            aria-invalid={shownError ? 'true' : undefined}
+            onChange={(e) => {
+              setInput(e.target.value)
+              if (localError) setLocalError('')
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ',') {
                 e.preventDefault()
                 addChip()
               }
             }}
-            placeholder="Add format (e.g. webp)"
+            placeholder={`Add format (e.g. ${whitelist?.[whitelist.length - 1] || 'webp'})`}
             className="h-9 flex-1 rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3"
           />
           <button type="button" className="btn btn-ghost" onClick={addChip}>Add</button>
         </div>
       )}
-      {fieldError && <p className="text-[11.5px] text-high mt-1.5">{fieldError}</p>}
+      {shownError && <p role="alert" className="text-[11.5px] text-high mt-1.5">{shownError}</p>}
     </div>
   )
 }
 
-function NumberField({ label, value, onChange, disabled, min, fieldError, suffix }) {
+function NumberField({ label, value, onChange, disabled, min, max, step, fieldError, suffix }) {
   const id = `field-${slug(label)}`
   return (
     <div>
@@ -101,8 +145,12 @@ function NumberField({ label, value, onChange, disabled, min, fieldError, suffix
           type="number"
           value={value}
           min={min}
+          max={max}
+          step={step}
           disabled={disabled}
-          onChange={(e) => onChange(Number(e.target.value))}
+          aria-invalid={fieldError ? 'true' : undefined}
+          // An emptied input stays '' (and is reported) instead of becoming 0.
+          onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
           className="h-9 w-full rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3 disabled:opacity-50"
         />
         {suffix && <span className="text-[12px] text-muted shrink-0">{suffix}</span>}
@@ -154,7 +202,7 @@ export default function SettingsPage() {
   const navigate = useNavigate()
   const user = useSelector((s) => s.auth.user)
   const isAdmin = user?.role === 'admin'
-  const { data, status, error, fieldErrors, saveStatus } = useSelector((s) => s.settings)
+  const { data, status, error, fieldErrors, saveStatus, conflict } = useSelector((s) => s.settings)
 
   const [form, setForm] = useState(null)
   // Snapshot of the server value `form` was last synced from — dirtiness and
@@ -167,7 +215,6 @@ export default function SettingsPage() {
   // effect (React's documented pattern for adjusting state from a prop/store
   // value that just changed: https://react.dev/learn/you-might-not-need-an-effect).
   const [syncedData, setSyncedData] = useState(null)
-  const [severityError, setSeverityError] = useState('')
 
   useEffect(() => {
     dispatch(fetchSettings())
@@ -200,10 +247,17 @@ export default function SettingsPage() {
     return FIELDS.some((key) => JSON.stringify(baseline[key]) !== JSON.stringify(data[key]))
   }, [dirty, baseline, data])
 
-  const dirtyFieldCount = useMemo(() => {
-    if (!form || !baseline) return 0
-    return FIELDS.filter((key) => JSON.stringify(form[key]) !== JSON.stringify(baseline[key])).length
+  const dirtyKeys = useMemo(() => {
+    if (!form || !baseline) return []
+    return FIELDS.filter((key) => JSON.stringify(form[key]) !== JSON.stringify(baseline[key]))
   }, [form, baseline])
+  const dirtyFieldCount = dirtyKeys.length
+
+  // Inline client-side validation of the fields the admin has changed. Save is
+  // blocked while any of them is invalid; the server re-validates regardless.
+  const clientErrors = useMemo(() => validateSettings(form, dirtyKeys), [form, dirtyKeys])
+  const hasClientErrors = Object.keys(clientErrors).length > 0
+  const errFor = (key) => clientErrors[key] || fieldErrors[key]
 
   useEffect(() => {
     if (saveStatus === 'fulfilled') {
@@ -219,25 +273,20 @@ export default function SettingsPage() {
   const handleReset = () => {
     setForm(data)
     setBaseline(data)
-    setSeverityError('')
     dispatch(clearFieldErrors())
   }
 
-  const handleSave = async () => {
-    if (form.severity_low_max >= form.severity_moderate_max) {
-      setSeverityError('Low threshold must be less than the moderate threshold.')
-      return
-    }
-    setSeverityError('')
-    // Only the fields the admin actually changed — the endpoint documents
-    // "unspecified fields are left unchanged", so anything untouched here
-    // must stay unspecified, not resent at its (possibly stale) local value.
+  // The changed-fields patch, pinned to the `updated_at` this form was loaded
+  // from so the server can refuse it if someone else saved in between.
+  const buildPatch = () => {
     const patch = {}
-    FIELDS.forEach((key) => {
-      if (JSON.stringify(form[key]) !== JSON.stringify(baseline[key])) patch[key] = form[key]
-    })
-    if (Object.keys(patch).length === 0) return
-    const result = await dispatch(saveSettings(patch))
+    dirtyKeys.forEach((key) => { patch[key] = form[key] })
+    return patch
+  }
+
+  const submit = async (patch, expectedUpdatedAt) => {
+    const body = expectedUpdatedAt ? { ...patch, expected_updated_at: expectedUpdatedAt } : patch
+    const result = await dispatch(saveSettings(body))
     if (saveSettings.fulfilled.match(result)) {
       // Adopt the server's authoritative merged state as the new baseline —
       // this also picks up any fields a concurrent save changed that we
@@ -245,6 +294,32 @@ export default function SettingsPage() {
       setForm(result.payload)
       setBaseline(result.payload)
     }
+  }
+
+  // "Reload latest": drop my edits, take the server's current values.
+  const handleReloadLatest = () => {
+    const latest = conflict
+    dispatch(adoptConflict())
+    if (latest) {
+      setSyncedData(latest)
+      setForm(latest)
+      setBaseline(latest)
+    }
+    dispatch(clearFieldErrors())
+  }
+
+  // "Overwrite with mine": resend my changed fields against the server's
+  // current updated_at.
+  const handleOverwrite = () => {
+    if (!conflict) return
+    const patch = buildPatch()
+    dispatch(dismissConflict())
+    return submit(patch, conflict.updated_at)
+  }
+
+  const handleSave = async () => {
+    if (hasClientErrors || dirtyKeys.length === 0) return
+    return submit(buildPatch(), baseline.updated_at)
   }
 
   async function handleSignOut() {
@@ -314,7 +389,34 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {remoteChangedWhileEditing && (
+        {conflict && (
+          <div
+            role="alert"
+            data-testid="settings-conflict"
+            className="mx-[18px] mt-4 rounded-[9px] border border-mod/30 bg-mod-bg px-3 py-2.5 text-[12px] text-mod"
+          >
+            <p className="font-semibold">
+              Someone else saved these settings after you loaded them. Your changes were not saved.
+            </p>
+            {dirtyKeys.length > 0 && (
+              <ul className="mt-1.5 flex flex-col gap-0.5">
+                {dirtyKeys.map((key) => (
+                  <li key={key}>
+                    <b>{RULES[key]?.label || FORMAT_LABELS[key] || key}</b>: yours{' '}
+                    <span className="mono">{fmtValue(form[key])}</span>, server now{' '}
+                    <span className="mono">{fmtValue(conflict[key])}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex gap-2 mt-2.5">
+              <button type="button" className="btn btn-ghost" onClick={handleReloadLatest}>Reload latest</button>
+              <button type="button" className="btn btn-pri" onClick={handleOverwrite}>Overwrite with mine</button>
+            </div>
+          </div>
+        )}
+
+        {remoteChangedWhileEditing && !conflict && (
           <div
             role="alert"
             className="mx-[18px] mt-4 rounded-[9px] border border-mod/30 bg-mod-bg px-3 py-2.5 text-[12px] text-mod"
@@ -334,14 +436,16 @@ export default function SettingsPage() {
             values={form.allowed_image_formats}
             onChange={(v) => setField('allowed_image_formats', v)}
             disabled={!isAdmin}
-            fieldError={fieldErrors.allowed_image_formats}
+            fieldError={errFor('allowed_image_formats')}
+            whitelist={FORMAT_FIELDS.allowed_image_formats.whitelist}
           />
           <ChipEditor
             label="Allowed video formats"
             values={form.allowed_video_formats}
             onChange={(v) => setField('allowed_video_formats', v)}
             disabled={!isAdmin}
-            fieldError={fieldErrors.allowed_video_formats}
+            fieldError={errFor('allowed_video_formats')}
+            whitelist={FORMAT_FIELDS.allowed_video_formats.whitelist}
           />
           <NumberField
             label="Max upload size"
@@ -350,7 +454,8 @@ export default function SettingsPage() {
             disabled={!isAdmin}
             min={1}
             suffix="MB"
-            fieldError={fieldErrors.max_upload_mb}
+            max={RULES.max_upload_mb.max}
+            fieldError={errFor('max_upload_mb')}
           />
           <NumberField
             label="Max video duration"
@@ -359,7 +464,8 @@ export default function SettingsPage() {
             disabled={!isAdmin}
             min={1}
             suffix="sec"
-            fieldError={fieldErrors.max_video_seconds}
+            max={RULES.max_video_seconds.max}
+            fieldError={errFor('max_video_seconds')}
           />
           <NumberField
             label="Frame sample rate"
@@ -368,7 +474,8 @@ export default function SettingsPage() {
             disabled={!isAdmin}
             min={1}
             suffix="frames"
-            fieldError={fieldErrors.frame_sample_rate}
+            max={RULES.frame_sample_rate.max}
+            fieldError={errFor('frame_sample_rate')}
           />
 
           <div className="flex items-center justify-between gap-3 sm:col-span-1">
@@ -389,14 +496,18 @@ export default function SettingsPage() {
             value={form.confidence_threshold}
             onChange={(v) => setField('confidence_threshold', v)}
             disabled={!isAdmin}
-            fieldError={fieldErrors.confidence_threshold}
+            min={RULES.confidence_threshold.min}
+            max={RULES.confidence_threshold.max}
+            fieldError={errFor('confidence_threshold')}
           />
           <SliderField
             label="Smoke mask threshold"
             value={form.smoke_mask_threshold}
             onChange={(v) => setField('smoke_mask_threshold', v)}
             disabled={!isAdmin}
-            fieldError={fieldErrors.smoke_mask_threshold}
+            min={RULES.smoke_mask_threshold.min}
+            max={RULES.smoke_mask_threshold.max}
+            fieldError={errFor('smoke_mask_threshold')}
           />
           <SliderField
             label="Severity — low max"
@@ -404,7 +515,9 @@ export default function SettingsPage() {
             onChange={(v) => setField('severity_low_max', v)}
             disabled={!isAdmin}
             hint="Below this, detections are classified 'low' severity."
-            fieldError={fieldErrors.severity_low_max}
+            min={RULES.severity_low_max.min}
+            max={RULES.severity_low_max.max}
+            fieldError={errFor('severity_low_max')}
           />
           <SliderField
             label="Severity — moderate max"
@@ -412,12 +525,14 @@ export default function SettingsPage() {
             onChange={(v) => setField('severity_moderate_max', v)}
             disabled={!isAdmin}
             hint="Below this, detections are classified 'moderate'; above is 'high'."
-            fieldError={fieldErrors.severity_moderate_max}
+            min={RULES.severity_moderate_max.min}
+            max={RULES.severity_moderate_max.max}
+            fieldError={errFor('severity_moderate_max')}
           />
         </div>
 
-        {severityError && (
-          <p className="text-[12px] text-high px-[18px] pb-2">{severityError}</p>
+        {saveStatus === 'rejected' && error && !conflict && Object.keys(fieldErrors).length === 0 && (
+          <p role="alert" className="text-[12px] text-high px-[18px] pb-2">{error}</p>
         )}
 
         {isAdmin && (
@@ -429,7 +544,7 @@ export default function SettingsPage() {
               type="button"
               className="btn btn-pri disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={handleSave}
-              disabled={!dirty || saveStatus === 'pending'}
+              disabled={!dirty || hasClientErrors || saveStatus === 'pending'}
             >
               {saveStatus === 'pending' && <Spinner size={14} />}
               {saveStatus === 'pending' ? 'Saving…' : 'Save changes'}
