@@ -291,6 +291,9 @@ export default function UploadPage() {
           )}
 
           {/* Dropzone */}
+          {/* Non-interactive group: the only focusable control inside is the
+              "browse files" button, so there are no nested interactive controls.
+              The click handler is a pointer convenience; keyboard users use the button. */}
           <div
             className="card p-2.5 cursor-pointer"
             onClick={openPicker}
@@ -298,9 +301,8 @@ export default function UploadPage() {
             onDragOver={onDragOver}
             onDragLeave={onDragLeave}
             onDrop={onDrop}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && openPicker()}
+            role="group"
+            aria-label="Upload media"
           >
             <div
               className={
@@ -314,13 +316,13 @@ export default function UploadPage() {
               <h3 className="text-[16.5px] font-[620]">Drag &amp; drop traffic footage</h3>
               <p className="text-[13px] text-text-2 mt-[7px]">
                 or{' '}
-                <a
+                <button
+                  type="button"
                   className="link"
-                  href="#"
-                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); openPicker() }}
+                  onClick={(e) => { e.stopPropagation(); openPicker() }}
                 >
                   browse files
-                </a>{' '}
+                </button>{' '}
                 from your computer
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
