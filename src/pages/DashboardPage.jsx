@@ -194,12 +194,12 @@ export default function DashboardPage() {
             <div className="card flex flex-col">
               <div className="card-head">
                 <div>
-                  <h3 className="inline-flex items-center gap-1.5">
+                  <h2 className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold">
                     <span>Detections over time</span>
                     <InfoTooltip label="What does this chart count?">
                       {VEHICLE_DETECTIONS_TOOLTIP_TEXT}
                     </InfoTooltip>
-                  </h3>
+                  </h2>
                   <div className="sub">Vehicle detections per day</div>
                 </div>
               </div>
@@ -297,7 +297,7 @@ export default function DashboardPage() {
             {/* Recent analyses */}
             <div className="card md:col-span-2 min-[1800px]:col-span-1 overflow-hidden">
               <div className="card-head">
-                <h3>Recent analyses</h3>
+                <h2 className="text-[13.5px] font-semibold">Recent analyses</h2>
                 <Link className="link" to="/history">View all →</Link>
               </div>
               <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Recent analyses table">
@@ -318,7 +318,7 @@ export default function DashboardPage() {
                         </th>
                         <th>Confidence</th>
                         <th>Severity</th>
-                        <th></th>
+                        <th><span className="sr-only">Actions</span></th>
                       </tr>
                       {recentList.map((row) => (
                         <tr key={row.analysis_id}>
@@ -346,7 +346,7 @@ export default function DashboardPage() {
             {/* Processing queue */}
             <div className="card">
               <div className="card-head">
-                <h3>Processing queue</h3>
+                <h2 className="text-[13.5px] font-semibold">Processing queue</h2>
                 <span className="sev" style={{ background: 'var(--accent-glow)', color: 'var(--accent)' }}>
                   <i style={{ background: 'var(--accent)' }}></i>{activeQueueCount} active
                 </span>

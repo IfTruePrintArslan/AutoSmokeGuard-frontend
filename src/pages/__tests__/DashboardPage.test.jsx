@@ -85,6 +85,15 @@ describe('DashboardPage', () => {
     expect(heading.textContent).not.toMatch(/Good afternoon, there/)
   })
 
+  it('uses h2 for card titles (no skipped heading level) and labels the action column', async () => {
+    api.apiGet.mockResolvedValue(baseStats())
+    renderDashboard()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Recent analyses' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: /detections over time/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Processing queue' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument()
+  })
+
   it('labels the recent-analyses count "Vehicle detections" with an explanatory tooltip', async () => {
     api.apiGet.mockResolvedValue(baseStats({
       detections_over_time: Array.from({ length: 5 }, (_, i) => day(String(10 + i).padStart(2, '0'), i + 1)),
