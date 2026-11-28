@@ -85,11 +85,13 @@ test.describe('History', () => {
 
     const prevBtn = page.getByRole('button', { name: 'Prev' })
     await prevBtn.click()
-    await expect(page).toHaveURL(/page=1\b/)
+    // Defaults are intentionally not written to the URL: page 1 means no page param.
+    await expect(page.getByText(/page 1 of/i)).toBeVisible()
+    await expect(page).not.toHaveURL(/page=/)
 
     // --- Click through to an analysis detail --------------------------------
     await dataRows().first().getByRole('link', { name: 'View' }).click()
     await page.waitForURL(/\/analysis\/.+/)
-    await expect(page.getByRole('heading', { name: 'Analysis' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Analysis', exact: true })).toBeVisible()
   })
 })
