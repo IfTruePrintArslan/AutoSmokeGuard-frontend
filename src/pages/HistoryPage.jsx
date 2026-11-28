@@ -14,6 +14,7 @@ import ErrorState from '../components/ui/ErrorState'
 import Pagination from '../components/ui/Pagination'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import SeverityBadge from '../components/ui/SeverityBadge'
+import StatusBadge from '../components/ui/StatusBadge'
 import InfoTooltip from '../components/ui/InfoTooltip'
 import {
   fetchHistory,
@@ -26,6 +27,7 @@ import {
 } from '../features/history/historySlice'
 import { deleteAnalysis } from '../features/analysis/analysisSlice'
 import { pushToast } from '../features/ui/uiSlice'
+import { isFinished } from '../lib/analysisStatus'
 import { apiDownload, mediaUrl } from '../lib/api'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
 
@@ -106,24 +108,6 @@ function toUrlString({ filters, page, pageSize }) {
 const FILTER_KEYS = ['severity', 'vehicle_type', 'status', 'date_from', 'date_to', 'search', 'ordering']
 
 const FILTER_KEYS_LIST = FILTER_KEYS
-
-const STATUS_LABELS = { pending: 'Pending', queued: 'Queued', running: 'Running', done: 'Done', failed: 'Failed' }
-const STATUS_CLASS = { failed: 'sev-high', running: 'sev-mod', queued: 'sev-mod', pending: 'sev-mod' }
-
-function StatusBadge({ status }) {
-  const known = STATUS_LABELS[status]
-  return (
-    <span className={`sev ${STATUS_CLASS[status] || 'bg-[rgba(148,163,184,0.12)] text-muted'}`}>
-      <i className={STATUS_CLASS[status] ? '' : 'bg-muted'} />
-      {known || status || '—'}
-    </span>
-  )
-}
-
-// Metrics are only meaningful for finished runs; failed/in-flight rows carry
-// placeholder zeros that would read as real results. Rows without a status
-// (older payloads) are treated as finished.
-const finished = (row) => !row.status || row.status === 'done'
 
 function fmtDate(iso) {
   if (!iso) return '—'
@@ -429,11 +413,11 @@ export default function HistoryPage() {
                       </div>
                     </td>
                     <td className="text-text-2">{fmtDate(row.created_at)}</td>
-                    <td className="mono">{finished(row) ? (row.total_vehicles ?? '—') : '—'}</td>
-                    <td className="mono">{finished(row) ? (row.total_smoke ?? '—') : '—'}</td>
-                    <td className="mono">{finished(row) && row.avg_confidence != null ? row.avg_confidence.toFixed(2) : '—'}</td>
+                    <td className="mono">{isFinished(row) ? (row.total_vehicles ?? '—') : '—'}</td>
+                    <td className="mono">{isFinished(row) ? (row.total_smoke ?? '—') : '—'}</td>
+                    <td className="mono">{isFinished(row) && row.avg_confidence != null ? row.avg_confidence.toFixed(2) : '—'}</td>
                     <td><StatusBadge status={row.status} /></td>
-                    <td>{finished(row) ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
+                    <td>{isFinished(row) ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                     <td>
                       <div className="flex items-center gap-3">
                         <Link className="link" to={`/analysis/${row.analysis_id}`}>View</Link>
