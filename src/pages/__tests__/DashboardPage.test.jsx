@@ -195,6 +195,84 @@ describe('DashboardPage', () => {
     expect(screen.queryByText(/not enough history yet/i)).not.toBeInTheDocument()
   })
 
+  describe('UX fixes', () => {
+    it('formats KPI numbers with thousands separators', async () => {
+      api.apiGet.mockResolvedValue(baseStats({
+        totals: { analyses: 1234567, high_severity: 98765, reports: 749000, avg_confidence: 0.87 },
+      }))
+      const { container } = renderDashboard()
+      await screen.findByText('Total analyses')
+      expect(container.textContent).toMatch(/1\D234\D567/)
+      expect(container.textContent).toMatch(/98\D765/)
+      expect(container.textContent).toMatch(/749\D000/)
+    })
+
+    it('hides sparklines with fewer than two real points and never plots missing confidence days as 0', async () => {
+      api.apiGet.mockResolvedValue(baseStats({
+        sparklines: { analyses: [0, 0, 0, 5], high: [0, 0, 0, 0], reports: [0, 0, 0, 0], confidence: [0, 0, 0, 0.86] },
+      }))
+      const { container } = renderDashboard()
+      await screen.findByText('Total analyses')
+      // Count the KPI sparkline containers (fixed 92px wide): none rendered.
+      expect(container.querySelectorAll('.recharts-wrapper[width="92"]')).toHaveLength(0)
+    })
+
+    it('keeps sparklines that have real shape', async () => {
+      api.apiGet.mockResolvedValue(baseStats())
+      const { container } = renderDashboard()
+      await screen.findByText('Total analyses')
+      expect(container.querySelectorAll('.recharts-wrapper[width="92"]').length).toBeGreaterThan(0)
+    })
+
+    it('uses one neutral dash when there is nothing to compare, including zero vs zero', async () => {
+      api.apiGet.mockResolvedValue(baseStats({
+        totals: {
+          analyses: 12, high_severity: 0, reports: 8, avg_confidence: 0.87,
+          analyses_delta_pct: 5, high_delta_pct: 0, reports_delta_pct: null, confidence_delta_pct: 1,
+        },
+      }))
+      const { container } = renderDashboard()
+      await screen.findByText('Total analyses')
+      expect(screen.queryByText('0%')).not.toBeInTheDocument()
+      expect(container.querySelectorAll('span[title="No previous period to compare"]').length).toBe(2)
+    })
+
+    it('requests the chosen range through the days param', async () => {
+      api.apiGet.mockResolvedValue(baseStats())
+      renderDashboard()
+      await screen.findByText('Total analyses')
+      await act(async () => { screen.getByRole('button', { name: 'Show the last 90 days' }).click() })
+      expect(api.apiGet).toHaveBeenCalledWith('/api/dashboard/stats?days=90')
+      await act(async () => { screen.getByRole('button', { name: 'Show the last 365 days' }).click() })
+      expect(api.apiGet).toHaveBeenCalledWith('/api/dashboard/stats?days=365')
+      expect(screen.getByRole('button', { name: 'Show the last 365 days' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText('Last 365 days')).toBeInTheDocument()
+    })
+
+    it('hides the upload queue card when nothing is queued and offers an upload link', async () => {
+      api.apiGet.mockResolvedValue(baseStats())
+      renderDashboard()
+      await screen.findByText('Total analyses')
+      expect(screen.queryByText('Upload queue')).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Upload footage' })).toHaveAttribute('href', '/upload')
+    })
+
+    it('shows a titled, friendly error with the raw detail tucked away', async () => {
+      api.apiGet.mockRejectedValue(new api.ApiError({ status: 500, detail: 'Server exploded' }))
+      renderDashboard()
+      expect(await screen.findByRole('heading', { name: "Couldn't load the dashboard" })).toBeInTheDocument()
+      expect(screen.getByText(/Something went wrong on our side/)).toBeInTheDocument()
+      expect(screen.getByText('Server exploded')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    })
+
+    it('says the server cannot be reached on a network failure', async () => {
+      api.apiGet.mockRejectedValue(new api.ApiError({ status: 0, detail: 'Failed to fetch' }))
+      renderDashboard()
+      expect(await screen.findByText(/Can't reach the server/)).toBeInTheDocument()
+    })
+  })
+
   describe('polling cadence', () => {
     afterEach(() => vi.useRealTimers())
 

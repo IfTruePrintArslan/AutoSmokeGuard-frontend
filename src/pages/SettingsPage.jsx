@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
 import { Slider } from '../components/ui/slider'
@@ -6,6 +6,8 @@ import { Switch } from '../components/ui/switch'
 import Spinner from '../components/ui/Spinner'
 import Skeleton from '../components/ui/Skeleton'
 import ErrorState from '../components/ui/ErrorState'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
+import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard'
 import {
   fetchSettings, saveSettings, clearFieldErrors, adoptConflict, dismissConflict,
 } from '../features/settings/settingsSlice'
@@ -167,11 +169,26 @@ function NumberField({ label, value, onChange, disabled, min, max, step, fieldEr
   )
 }
 
-function SliderField({ label, value, onChange, disabled, min = 0, max = 1, step = 0.01, hint, fieldError }) {
+// The validation error is NOT rendered here: it is shown by <SliderPairError>
+// in a row spanning both grid columns, so an error under one slider never
+// pushes its partner out of alignment. `errorId` links the two for screen readers.
+function SliderField({ label, value, onChange, disabled, min = 0, max = 1, step = 0.01, hint, errorId, invalid }) {
+  // The shared Slider only forwards props to its root, not to the focusable
+  // thumb (role=slider), which is where assistive tech reads state from. Mirror
+  // the state onto the thumb here instead of editing the shared component.
+  const wrapRef = useRef(null)
+  useEffect(() => {
+    const thumb = wrapRef.current?.querySelector('[role="slider"]')
+    if (!thumb) return
+    const set = (name, val) => (val ? thumb.setAttribute(name, val) : thumb.removeAttribute(name))
+    set('aria-disabled', disabled ? 'true' : '')
+    set('aria-invalid', invalid ? 'true' : '')
+    set('aria-describedby', invalid ? errorId : '')
+  }, [disabled, invalid, errorId])
   return (
-    <div>
+    <div ref={wrapRef} className={disabled ? 'opacity-60' : undefined}>
       <div className="flex justify-between items-center mb-2">
-        <label className="text-[12.5px] font-[560] text-[#d4d4d4]">{label}</label>
+        <span className="text-[12.5px] font-[560] text-[#d4d4d4]">{label}</span>
         <span className="mono text-[12px] text-text-2">{fmtFixed(Number(value))}</span>
       </div>
       <Slider
@@ -182,11 +199,16 @@ function SliderField({ label, value, onChange, disabled, min = 0, max = 1, step 
         step={step}
         disabled={disabled}
         aria-label={label}
+        className={disabled ? 'cursor-not-allowed [&_[role=slider]]:cursor-not-allowed! [&_[role=slider]]:shadow-none! [&_[role=slider]]:bg-[#a3a3a3]!' : undefined}
       />
       {hint && <p className="text-[11px] text-muted mt-1.5">{hint}</p>}
-      {fieldError && <p className="text-[11.5px] text-high mt-1.5">{fieldError}</p>}
     </div>
   )
+}
+
+function SliderPairError({ id, message }) {
+  if (!message) return null
+  return <p id={id} role="alert" className="sm:col-span-2 text-[11.5px] text-high -mt-2.5">{message}</p>
 }
 
 function StatChip({ label, value }) {
@@ -209,7 +231,7 @@ export default function SettingsPage() {
   const navigate = useNavigate()
   const user = useSelector((s) => s.auth.user)
   const isAdmin = user?.role === 'admin'
-  const { data, status, error, fieldErrors, saveStatus, conflict } = useSelector((s) => s.settings)
+  const { data, status, error, errorDetail, fieldErrors, saveStatus, conflict } = useSelector((s) => s.settings)
 
   const [form, setForm] = useState(null)
   // Snapshot of the server value `form` was last synced from — dirtiness and
@@ -266,11 +288,22 @@ export default function SettingsPage() {
   const hasClientErrors = Object.keys(clientErrors).length > 0
   const errFor = (key) => clientErrors[key] || fieldErrors[key]
 
+  const blocker = useUnsavedChangesGuard(dirty && isAdmin)
+
   useEffect(() => {
     if (saveStatus === 'fulfilled') {
       dispatch(pushToast({ message: 'Settings saved.', variant: 'success' }))
     }
   }, [saveStatus, dispatch])
+
+  // Conflicts and per-field errors have their own inline UI; any other failed
+  // save also gets a toast so it is noticed even when the footer is off screen.
+  const genericSaveError = saveStatus === 'rejected' && !!error && !conflict && Object.keys(fieldErrors).length === 0
+  useEffect(() => {
+    if (genericSaveError) {
+      dispatch(pushToast({ message: error, variant: 'error' }))
+    }
+  }, [genericSaveError, error, dispatch])
 
   const setField = (key, value) => {
     setForm((f) => ({ ...f, [key]: value }))
@@ -352,12 +385,27 @@ export default function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <ConfirmDialog
+        open={blocker?.state === 'blocked'}
+        title="Discard unsaved changes?"
+        description="You have changes that are not saved. If you leave this page they will be lost."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        destructive
+        onConfirm={() => blocker.proceed()}
+        onCancel={() => blocker.reset()}
+      />
+
       <div className="page-head">
         <div>
           <h1>Settings</h1>
           <p>Configure your workspace and system preferences.</p>
         </div>
       </div>
+
+      {!isAdmin && (
+        <p className="text-[12.5px] text-text-2 -mt-1">Only administrators can change system settings.</p>
+      )}
 
       {/* Account */}
       <div className="card">
@@ -369,8 +417,8 @@ export default function SettingsPage() {
               <div className="text-[12.5px] text-text-2 mt-0.5">{user?.email}</div>
             </div>
             <div className="flex items-center gap-3">
-              <span className="sev" style={{ background: 'var(--accent-glow)', color: 'var(--accent)' }}>
-                <i style={{ background: 'var(--accent)' }} />
+              <span className="sev bg-accent-glow text-accent">
+                <i className="bg-accent" />
                 {user?.role === 'admin' ? 'Administrator' : 'User'}
               </span>
               <button type="button" className="btn btn-ghost" onClick={handleSignOut}>Sign out</button>
@@ -389,12 +437,6 @@ export default function SettingsPage() {
           </div>
           {dirty && isAdmin && <span className="text-[11px] font-semibold text-mod">Unsaved changes</span>}
         </div>
-
-        {!isAdmin && (
-          <div className="mx-[18px] mt-4 rounded-[9px] border border-line-2 bg-bg-2 px-3 py-2.5 text-[12px] text-text-2">
-            Administrator access required to change system configuration. Showing current values, read-only.
-          </div>
-        )}
 
         {conflict && (
           <div
@@ -505,7 +547,8 @@ export default function SettingsPage() {
             disabled={!isAdmin}
             min={RULES.confidence_threshold.min}
             max={RULES.confidence_threshold.max}
-            fieldError={errFor('confidence_threshold')}
+            errorId="err-confidence_threshold"
+            invalid={!!errFor('confidence_threshold')}
           />
           <SliderField
             label="Smoke mask threshold"
@@ -514,32 +557,48 @@ export default function SettingsPage() {
             disabled={!isAdmin}
             min={RULES.smoke_mask_threshold.min}
             max={RULES.smoke_mask_threshold.max}
-            fieldError={errFor('smoke_mask_threshold')}
+            errorId="err-smoke_mask_threshold"
+            invalid={!!errFor('smoke_mask_threshold')}
           />
+          <SliderPairError id="err-confidence_threshold" message={errFor('confidence_threshold')} />
+          <SliderPairError id="err-smoke_mask_threshold" message={errFor('smoke_mask_threshold')} />
+
           <SliderField
-            label="Severity — low max"
+            label="Severity: low max"
             value={form.severity_low_max}
             onChange={(v) => setField('severity_low_max', v)}
             disabled={!isAdmin}
             hint="Below this, detections are classified 'low' severity."
             min={RULES.severity_low_max.min}
             max={RULES.severity_low_max.max}
-            fieldError={errFor('severity_low_max')}
+            errorId="err-severity_low_max"
+            invalid={!!errFor('severity_low_max')}
           />
           <SliderField
-            label="Severity — moderate max"
+            label="Severity: moderate max"
             value={form.severity_moderate_max}
             onChange={(v) => setField('severity_moderate_max', v)}
             disabled={!isAdmin}
             hint="Below this, detections are classified 'moderate'; above is 'high'."
             min={RULES.severity_moderate_max.min}
             max={RULES.severity_moderate_max.max}
-            fieldError={errFor('severity_moderate_max')}
+            errorId="err-severity_moderate_max"
+            invalid={!!errFor('severity_moderate_max')}
           />
+          <SliderPairError id="err-severity_low_max" message={errFor('severity_low_max')} />
+          <SliderPairError id="err-severity_moderate_max" message={errFor('severity_moderate_max')} />
         </div>
 
-        {saveStatus === 'rejected' && error && !conflict && Object.keys(fieldErrors).length === 0 && (
-          <p role="alert" className="text-[12px] text-high px-[18px] pb-2">{error}</p>
+        {genericSaveError && (
+          <div role="alert" className="text-[12px] text-high px-[18px] pb-2">
+            <p>{error}</p>
+            {errorDetail && (
+              <details className="mt-1 text-muted">
+                <summary className="cursor-pointer">Details</summary>
+                <p className="mono mt-1 break-words">{errorDetail}</p>
+              </details>
+            )}
+          </div>
         )}
 
         {isAdmin && (
@@ -561,12 +620,12 @@ export default function SettingsPage() {
       </div>
 
       {/* Runtime — read-only */}
-      {data?.runtime && (
+      {isAdmin && data?.runtime && (
         <div className="card">
           <div className="card-head">
             <div>
               <h2>Runtime</h2>
-              <div className="sub">Read-only — reflects the currently loaded ML backend.</div>
+              <div className="sub">Read-only. Reflects the currently loaded ML backend.</div>
             </div>
           </div>
           <div className="p-[18px] grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">

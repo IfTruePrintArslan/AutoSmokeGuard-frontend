@@ -1,3 +1,4 @@
+import { formatCount, formatCountFit } from '../lib/format'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts'
 
 /* ── Custom dark tooltip ── */
@@ -18,14 +19,26 @@ function CustomDonutTooltip({ active, payload }) {
     >
       <span style={{ color: item.payload.color, fontWeight: 600 }}>{item.payload.label}</span>
       {' · '}
-      {item.value}
+      {formatCount(item.value)}
       {' · '}
       {item.payload.pct}%
     </div>
   )
 }
 
-const DONUT_INITIAL_DIMENSION = { width: 300, height: 200 }
+// Fixed-size donut (pixel radii) so the centre label always has a known room
+// to fit in, whatever the card's height or the magnitude of the total.
+const DONUT_HEIGHT = 200
+const DONUT_INNER = 60
+const DONUT_OUTER = 86
+const DONUT_INITIAL_DIMENSION = { width: 300, height: DONUT_HEIGHT }
+
+// Shrink the centre figure as it gets longer so it stays inside the ring.
+function centreFontSize(text) {
+  if (text.length <= 5) return 26
+  if (text.length <= 7) return 22
+  return 18
+}
 
 // Reusable severity donut — driven entirely by props so it can render either
 // the dashboard's 30-day `severity_distribution` or a single analysis's
@@ -40,9 +53,10 @@ export default function SeverityDistribution({
   className = '',
 }) {
   const hasData = total > 0 && data.some((entry) => entry.value > 0)
+  const centreText = formatCountFit(total)
 
   return (
-    <div className={`card h-full flex flex-col min-h-0 overflow-hidden ${className}`}>
+    <div className={`card flex flex-col min-h-0 overflow-hidden ${className}`}>
       {/* 1. Card header — never shrinks */}
       <div className="card-head shrink-0">
         <div>
@@ -52,16 +66,18 @@ export default function SeverityDistribution({
       </div>
 
       {!hasData ? (
-        <div className="flex-1 flex items-center justify-center text-[12.5px] text-muted px-[22px] text-center">
+        <div className="flex-1 min-h-[112px] flex items-center justify-center text-[12.5px] text-muted px-[22px] py-6 text-center">
           {emptyLabel}
         </div>
       ) : (
         <>
-          {/* 2. Donut area — grows/shrinks to fill available space */}
+          {/* 2. Donut area — fixed height, sits directly under the header
+              (top-aligned) even when a parent stretches the card. */}
           <div
-            className="flex-1 min-h-[120px] relative px-[22px] pt-4"
+            className="shrink-0 relative px-[22px] pt-4"
+            style={{ height: DONUT_HEIGHT + 16 }}
             role="img"
-            aria-label={`${title}: ${data.map((e) => `${e.label} ${e.value}`).join(', ')}; ${total} ${unitLabel} in total`}
+            aria-label={`${title}: ${data.map((e) => `${e.label} ${formatCount(e.value)}`).join(', ')}; ${formatCount(total)} ${unitLabel} in total`}
           >
             <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100} initialDimension={DONUT_INITIAL_DIMENSION}>
               <PieChart accessibilityLayer={false}>
@@ -70,8 +86,8 @@ export default function SeverityDistribution({
                   data={data}
                   cx="50%"
                   cy="50%"
-                  innerRadius="38%"
-                  outerRadius="52%"
+                  innerRadius={DONUT_INNER}
+                  outerRadius={DONUT_OUTER}
                   paddingAngle={2}
                   dataKey="value"
                   nameKey="label"
@@ -90,7 +106,7 @@ export default function SeverityDistribution({
             <div
               style={{
                 position: 'absolute',
-                top: '50%',
+                top: `calc(50% + 8px)`,
                 left: '50%',
                 transform: 'translate(-50%, -50%)',
                 textAlign: 'center',
@@ -98,10 +114,13 @@ export default function SeverityDistribution({
                 lineHeight: 1.2,
               }}
             >
-              <div style={{ fontSize: '26px', fontWeight: 650, color: '#ededed', fontFamily: 'var(--font)', letterSpacing: '-.03em' }}>
-                {total}
+              <div
+                title={formatCount(total)}
+                style={{ fontSize: `${centreFontSize(centreText)}px`, fontWeight: 650, color: '#ededed', fontFamily: 'var(--font)', letterSpacing: '-.03em' }}
+              >
+                {centreText}
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--color-muted)', fontFamily: 'var(--font)' }}>{unitLabel}</div>
+              <div style={{ fontSize: '11px', color: 'var(--color-muted)', fontFamily: 'var(--font)', maxWidth: DONUT_INNER * 2 - 12, margin: '0 auto' }}>{unitLabel}</div>
             </div>
           </div>
 
@@ -113,7 +132,7 @@ export default function SeverityDistribution({
                   style={{ width: 8, height: 8, borderRadius: '50%', background: entry.color, flexShrink: 0 }}
                 />
                 <span style={{ fontSize: 11, color: '#9a9a9a', whiteSpace: 'nowrap' }}>{entry.label}</span>
-                <b style={{ fontSize: 12, fontWeight: 600, color: '#ededed', whiteSpace: 'nowrap' }}>{entry.value}</b>
+                <b style={{ fontSize: 12, fontWeight: 600, color: '#ededed', whiteSpace: 'nowrap' }}>{formatCount(entry.value)}</b>
                 <span style={{ fontSize: 11, color: 'var(--color-muted)', whiteSpace: 'nowrap' }}>· {entry.pct}%</span>
               </div>
             ))}

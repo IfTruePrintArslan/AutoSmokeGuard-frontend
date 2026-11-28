@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -261,7 +261,7 @@ describe('UploadPage', () => {
       expect(await screen.findByText('ANALYSIS PAGE a-running')).toBeInTheDocument()
       const toasts = store.getState().ui.toasts.map((t) => t.message)
       expect(toasts.some((m) => /failed to start/i.test(m))).toBe(false)
-      expect(toasts.some((m) => /already being analysed/i.test(m))).toBe(true)
+      expect(toasts.some((m) => /already being analyzed/i.test(m))).toBe(true)
     })
 
     it('counts a 409 as started-elsewhere for multiple files and includes it in the /analysis navigation', async () => {
@@ -307,5 +307,52 @@ describe('UploadPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /reset to defaults/i }))
     expect(await screen.findByText('Using system defaults')).toBeInTheDocument()
     expect(store.getState().analysis.settings.autoPdf).toBeNull()
+  })
+})
+
+describe('UploadPage dropzone copy by pointer type (UX-22)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.apiGet.mockResolvedValue({
+      allowed_image_formats: ['jpg', 'png'],
+      allowed_video_formats: ['mp4'],
+      max_upload_mb: 512,
+    })
+  })
+
+  afterEach(() => {
+    delete window.matchMedia
+  })
+
+  function mockPointer(coarse) {
+    window.matchMedia = (query) => ({
+      matches: coarse && query === '(pointer: coarse)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    })
+  }
+
+  it('says "Tap to choose files" on a touch (coarse pointer) device', () => {
+    mockPointer(true)
+    renderUploadPage()
+    expect(screen.getByRole('heading', { name: 'Tap to choose files' })).toBeInTheDocument()
+    expect(screen.queryByText('Drag & drop traffic footage')).not.toBeInTheDocument()
+    expect(screen.getByText(/from your device/)).toBeInTheDocument()
+    expect(screen.queryByText(/from your computer/)).not.toBeInTheDocument()
+  })
+
+  it('states the per-file limit as a plain sentence, without a leading separator', () => {
+    mockPointer(false)
+    renderUploadPage()
+    expect(screen.getByText('Up to 512 MB per file')).toBeInTheDocument()
+  })
+
+  it('keeps the drag-and-drop copy on a fine (mouse) pointer', () => {
+    mockPointer(false)
+    renderUploadPage()
+    expect(screen.getByRole('heading', { name: 'Drag & drop traffic footage' })).toBeInTheDocument()
   })
 })

@@ -5,12 +5,13 @@ const initialState = {
   data: null, // whole GET /api/dashboard/stats response
   status: 'idle',
   error: null,
+  errorStatus: null, // HTTP status of the last failure (0 = network)
   lastFetched: null,
 }
 
 function extractRejection(err) {
-  if (err instanceof ApiError) return { detail: err.detail, code: err.code }
-  return { detail: err?.message || 'Something went wrong.', code: null }
+  if (err instanceof ApiError) return { detail: err.detail, code: err.code, status: err.status }
+  return { detail: err?.message || 'Something went wrong.', code: null, status: 0 }
 }
 
 export const fetchStats = createAsyncThunk(
@@ -33,6 +34,7 @@ const dashboardSlice = createSlice({
       .addCase(fetchStats.pending, (state) => {
         state.status = 'pending'
         state.error = null
+        state.errorStatus = null
       })
       .addCase(fetchStats.fulfilled, (state, action) => {
         state.status = 'fulfilled'
@@ -42,6 +44,7 @@ const dashboardSlice = createSlice({
       .addCase(fetchStats.rejected, (state, action) => {
         state.status = 'rejected'
         state.error = action.payload?.detail || 'Failed to load dashboard stats.'
+        state.errorStatus = Number.isFinite(action.payload?.status) ? action.payload.status : 0
       })
   },
 })

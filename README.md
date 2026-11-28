@@ -89,8 +89,16 @@ explicit at the call site.
   used for the PDF report download, since a plain `<a href>` cannot carry an
   `Authorization` header.
 - **`mediaUrl(path)`** resolves a backend-relative media path
-  (`/media/analysis/<id>/preview.jpg`) against `API_BASE` for `<img>`/`<a>`
-  tags outside the fetch layer.
+  (`/media/analyses/<id>/preview.jpg?exp=…&sig=…`) against `API_BASE` for
+  `<img>`/`<a>` tags outside the fetch layer. Media URLs are **signed and
+  expire** (backend `common/media_signing.py`, 6–7 h by default): the query
+  string is the credential, so `mediaUrl` passes it through untouched and
+  nothing may strip, rebuild or cache a media URL beyond the response it came
+  in. An unsigned or expired `/media/` request gets `403`. When an image
+  fails because its link expired while the page sat open,
+  `useRefetchOnMediaError` (src/hooks) refetches the data that carried the
+  URL — once per failed URL — and the fresh response's URL replaces it; the
+  Analysis page (preview + frame viewer) and History thumbnails use it.
 
 ## Design tokens and the severity system
 

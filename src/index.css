@@ -81,6 +81,15 @@ svg text {
   font-family: var(--font-sans);
 }
 
+/* One clearly visible keyboard focus ring for every control (buttons, links,
+   inputs, selects, sliders, switches). Unlayered on purpose so it also wins
+   over the per-component `outline-none` utilities, which previously left only
+   a faint 1px border change as the focus cue. */
+:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
 /* Kill Recharts focus outlines (targets Recharts-generated DOM) */
 .recharts-wrapper:focus,
 .recharts-surface:focus {

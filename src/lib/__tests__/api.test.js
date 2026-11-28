@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { apiGet, apiPost, ApiError } from '../api'
+import { apiGet, apiPost, ApiError, mediaUrl, API_BASE } from '../api'
 import { writeAuth, readAuth } from '../tokens'
 
 function jsonResponse(status, body) {
@@ -195,5 +195,27 @@ describe('api client', () => {
         detail: 'The request could not be completed (404). Please try again.',
       })
     })
+  })
+})
+
+describe('mediaUrl', () => {
+  // Media URLs are signed: `/media/<path>?exp=<unix>&sig=<token>`. The
+  // query string IS the credential, so it must survive untouched — dropping
+  // or re-encoding it turns every image into a 403.
+  it('keeps the signed query string byte-for-byte', () => {
+    const signed = '/media/analyses/a1/preview.jpg?exp=1800021600&sig=Ab-_9xYz'
+    expect(mediaUrl(signed)).toBe(`${API_BASE}${signed}`)
+  })
+
+  it('keeps percent-encoding in the path as the server emitted it', () => {
+    const signed = '/media/uploads/7/odd%20name%20%231.jpg?exp=1&sig=s'
+    expect(mediaUrl(signed)).toBe(`${API_BASE}${signed}`)
+  })
+
+  it('passes an absolute URL through unchanged and maps empty to empty', () => {
+    const absolute = 'https://cdn.example.test/media/a.jpg?exp=1&sig=s'
+    expect(mediaUrl(absolute)).toBe(absolute)
+    expect(mediaUrl('')).toBe('')
+    expect(mediaUrl(null)).toBe('')
   })
 })

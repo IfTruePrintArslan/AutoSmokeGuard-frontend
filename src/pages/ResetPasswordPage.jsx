@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { confirmPasswordReset } from '../features/auth/authSlice'
-import AuthHero from '../components/auth/AuthHero'
+import AuthLayout from '../components/auth/AuthLayout'
+import PasswordInput from '../components/auth/PasswordInput'
+import useFocusRequest, { firstInvalid } from '../components/auth/useFocusRequest'
 import { validatePassword, validateConfirm } from '../lib/validation'
 import { splitServerErrors, throttleMessage } from '../lib/formErrors'
+import { isInvalidTokenPayload, validateResetToken } from '../lib/passwordReset'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 
 const inputCls = (hasError) =>
@@ -26,6 +29,24 @@ export default function ResetPasswordPage() {
   const [inlineError, setInlineError] = useState('')
   const [errors, setErrors] = useState({})
 
+  const focus = useFocusRequest()
+  const { focusAfterRender } = focus
+  // 'checking' while the link is pre-checked, 'valid' / 'unknown' show the form
+  // ('unknown' = the pre-check could not answer, e.g. an older backend), and
+  // 'invalid' replaces the form with a recovery panel.
+  const [linkState, setLinkState] = useState(token ? 'checking' : 'invalid')
+
+  useEffect(() => {
+    if (!token) return undefined
+    let cancelled = false
+    validateResetToken(token).then((result) => {
+      if (cancelled) return
+      setLinkState(result)
+      if (result === 'invalid') focusAfterRender('heading')
+    })
+    return () => { cancelled = true }
+  }, [token, focusAfterRender])
+
   const isPending = status === 'pending'
 
   async function handleSubmit(e) {
@@ -36,10 +57,7 @@ export default function ResetPasswordPage() {
     }
     if (nextErrors.password || nextErrors.confirm) {
       setErrors(nextErrors)
-      return
-    }
-    if (!token) {
-      setInlineError('This reset link is invalid or has expired.')
+      focus.focusNow(firstInvalid(nextErrors, ['password', 'confirm']))
       return
     }
     setErrors({})
@@ -51,6 +69,11 @@ export default function ResetPasswordPage() {
         state: { flash: 'Your password has been reset. Please sign in.' },
       })
     } else {
+      if (isInvalidTokenPayload(result.payload)) {
+        setLinkState('invalid')
+        focus.focusAfterRender('heading')
+        return
+      }
       const { fieldErrors, inlineError: msg } = splitServerErrors(
         result.payload,
         ['password', 'token'],
@@ -58,37 +81,47 @@ export default function ResetPasswordPage() {
       )
       setErrors((prev) => ({ ...prev, password: fieldErrors.password || prev.password }))
       setInlineError(fieldErrors.token || msg)
+      focus.focusAfterRender(fieldErrors.password ? 'password' : 'summary')
     }
   }
 
   return (
-    <div className="flex flex-col md:flex-row min-h-screen w-full bg-bg">
-      <AuthHero />
-
-      <main className="flex-1 flex items-center justify-center px-6 py-10 sm:px-8">
-        <div className="w-full max-w-[380px]">
+    <AuthLayout>
+      {linkState === 'invalid' ? (
+        <>
+          <h1 tabIndex={-1} ref={focus.register('heading')} className="text-[24px] font-[660] tracking-[-0.02em] outline-none">
+            This link is invalid or has expired
+          </h1>
+          <p role="alert" className="text-text-2 text-[13.5px] mt-[7px] mb-7">
+            {token
+              ? 'Request a new link to set your password.'
+              : 'This link is missing a reset token. Request a new link to set your password.'}
+          </p>
+          <Link to="/forgot-password" className="btn btn-pri w-full h-[42px] justify-center text-[13.5px]">
+            Request a new link
+          </Link>
+        </>
+      ) : linkState === 'checking' ? (
+        <>
+          <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Set a new password</h1>
+          <p className="text-text-2 text-[13.5px] mt-[7px] mb-7" role="status">Checking your link…</p>
+        </>
+      ) : (
+        <>
           <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Set a new password</h1>
           <p className="text-text-2 text-[13.5px] mt-[7px] mb-7">
             Choose a new password for your account.
           </p>
 
-          {!token && (
-            <p role="alert" className="text-[12px] text-[#f87171] mb-4">
-              This link is missing a reset token. Request a new one from the{' '}
-              <Link to="/forgot-password" className="link">forgot password</Link> page.
-            </p>
-          )}
-
           <form onSubmit={handleSubmit} noValidate>
             <label htmlFor="reset-password" className="block text-[12.5px] font-[560] mb-[7px] text-[#d4d4d4]">
               New password
             </label>
-            <input
+            <PasswordInput
               id="reset-password"
               autoFocus
-              type="password"
+              ref={focus.register('password')}
               className={inputCls(!!errors.password)}
-              placeholder="••••••••••"
               value={password}
               onChange={(e) => { dirty.current.password = true; setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
               onBlur={() => dirty.current.password && setErrors((prev) => ({ ...prev, password: validatePassword(password, true) }))}
@@ -101,11 +134,10 @@ export default function ResetPasswordPage() {
             <label htmlFor="reset-confirm" className="block text-[12.5px] font-[560] mb-[7px] text-[#d4d4d4]">
               Confirm new password
             </label>
-            <input
+            <PasswordInput
               id="reset-confirm"
-              type="password"
+              ref={focus.register('confirm')}
               className={inputCls(!!errors.confirm)}
-              placeholder="••••••••••"
               value={confirm}
               onChange={(e) => { dirty.current.confirm = true; setConfirm(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, confirm: '' })) }}
               onBlur={() => dirty.current.confirm && setErrors((prev) => ({ ...prev, confirm: validateConfirm(password, confirm) }))}
@@ -115,7 +147,7 @@ export default function ResetPasswordPage() {
             />
             {errors.confirm && <p id="reset-confirm-error" role="alert" className="text-[12px] text-[#f87171] mt-1.5 mb-3">{errors.confirm}</p>}
 
-            {inlineError && <p role="alert" className="text-[12px] text-[#f87171] mb-3 -mt-2.5">{inlineError}</p>}
+            {inlineError && <p role="alert" tabIndex={-1} ref={focus.register('summary')} className="text-[12px] text-[#f87171] mb-3 -mt-2.5 outline-none">{inlineError}</p>}
 
             <button
               type="submit"
@@ -126,12 +158,13 @@ export default function ResetPasswordPage() {
             </button>
           </form>
 
-          <p className="text-center text-[12.5px] text-text-2 mt-6">
-            Remember your password?{' '}
-            <Link to="/login" className="link">Sign in</Link>
-          </p>
-        </div>
-      </main>
-    </div>
+        </>
+      )}
+
+      <p className="text-center text-[12.5px] text-text-2 mt-6">
+        Remember your password?{' '}
+        <Link to="/login" className="link">Sign in</Link>
+      </p>
+    </AuthLayout>
   )
 }
