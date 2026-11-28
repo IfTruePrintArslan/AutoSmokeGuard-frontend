@@ -7,6 +7,7 @@ import reducer, {
   resetFilters,
   setPage,
   setPageSize,
+  hydrate,
   selectHistoryFallbackPage,
 } from '../historySlice'
 import * as api from '../../../lib/api'
@@ -179,7 +180,7 @@ describe('historySlice out-of-range pages (D13)', () => {
     expect(selectHistoryFallbackPage(store.getState())).toBeNull()
   })
 
-  it('leaves the rows alone for an ordinary transport failure', async () => {
+  it('drops stale rows (B-L4-3) but does not clamp for an ordinary transport failure', async () => {
     const store = createTestStore()
     api.apiGet.mockResolvedValueOnce({
       count: 1,
@@ -195,9 +196,11 @@ describe('historySlice out-of-range pages (D13)', () => {
     )
     await store.dispatch(fetchHistory({ page: 1, page_size: 10 }))
 
-    // A dropped request says nothing about what exists — keep showing what
-    // we last knew, and do not ask the page to clamp anywhere.
-    expect(store.getState().history.items).toHaveLength(1)
+    // A failed request must not leave the previous rows on screen as if they
+    // were the result of the current controls, and says nothing about page
+    // bounds, so the page is not asked to clamp anywhere.
+    expect(store.getState().history.items).toHaveLength(0)
+    expect(store.getState().history.status).toBe('rejected')
     expect(store.getState().history.pageOutOfRange).toBe(false)
     expect(selectHistoryFallbackPage(store.getState())).toBeNull()
   })
@@ -211,5 +214,47 @@ describe('historySlice out-of-range pages (D13)', () => {
 
     expect(store.getState().history.pages).toBe(1)
     expect(selectHistoryFallbackPage(store.getState())).toBeNull()
+  })
+})
+
+describe('historySlice URL hydration and stale responses', () => {
+  it('hydrate applies filters, page and page size atomically (B-L4-1)', () => {
+    const state = reducer(
+      undefined,
+      hydrate({ filters: { severity: 'high' }, page: 2, pageSize: 25 })
+    )
+    expect(state.page).toBe(2)
+    expect(state.pageSize).toBe(25)
+    expect(state.filters.severity).toBe('high')
+    expect(state.filters.ordering).toBe('-created_at')
+  })
+
+  it('ignores a stale response that lands after a newer request (B-L4-2)', async () => {
+    const store = createTestStore()
+    let resolveSlow
+    api.apiGet.mockImplementationOnce(() => new Promise((r) => { resolveSlow = r }))
+    const slow = store.dispatch(fetchHistory({ page: 1, page_size: 10 }))
+    api.apiGet.mockResolvedValueOnce({
+      count: 1, page: 1, pages: 1, page_size: 25, results: [{ analysis_id: 'fresh' }],
+    })
+    await store.dispatch(fetchHistory({ page: 1, page_size: 25, severity: 'high' }))
+    resolveSlow({ count: 9, page: 1, pages: 1, page_size: 10, results: [{ analysis_id: 'stale' }] })
+    await slow
+
+    const state = store.getState().history
+    expect(state.items.map((r) => r.analysis_id)).toEqual(['fresh'])
+    expect(state.pageSize).toBe(25)
+    expect(state.status).toBe('fulfilled')
+  })
+
+  it('records the status and field errors of a 400 (B-L4-3)', async () => {
+    const store = createTestStore()
+    api.apiGet.mockRejectedValueOnce(
+      new api.ApiError({ status: 400, detail: 'Validation failed.', errors: { severity: ['bad'] } })
+    )
+    await store.dispatch(fetchHistory({ severity: 'foo' }))
+    const state = store.getState().history
+    expect(state.errorStatus).toBe(400)
+    expect(state.fieldErrors).toEqual({ severity: ['bad'] })
   })
 })

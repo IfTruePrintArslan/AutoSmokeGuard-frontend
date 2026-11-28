@@ -18,7 +18,7 @@ import InfoTooltip from '../components/ui/InfoTooltip'
 import {
   fetchHistory,
   setFilter,
-  setFilters,
+  hydrate,
   setPage,
   setPageSize,
   resetFilters,
@@ -34,6 +34,7 @@ const SEVERITY_OPTIONS = [
   { value: 'low', label: 'Low' },
   { value: 'moderate', label: 'Moderate' },
   { value: 'high', label: 'High' },
+  { value: 'none', label: 'None (no smoke)' },
 ]
 const VEHICLE_OPTIONS = [
   { value: 'all', label: 'All vehicles' },
@@ -59,7 +60,70 @@ const ORDERING_OPTIONS = [
   { value: 'avg_confidence', label: 'Lowest confidence' },
 ]
 
+const DEFAULT_PAGE_SIZE = 10
+const DEFAULT_ORDERING = '-created_at'
+const FIELD_LABELS = {
+  severity: 'Severity',
+  vehicle_type: 'Vehicle type',
+  status: 'Status',
+  date_from: 'From',
+  date_to: 'To',
+  search: 'Search',
+  ordering: 'Order by',
+  page: 'Page',
+  page_size: 'Page size',
+}
+
+// URL <-> state. Defaults are never written to the URL.
+function parseUrlState(searchParams) {
+  const filters = {}
+  FILTER_KEYS_LIST.forEach((key) => {
+    const v = searchParams.get(key)
+    if (v) filters[key] = v
+  })
+  const page = parseInt(searchParams.get('page'), 10)
+  const pageSize = parseInt(searchParams.get('page_size'), 10)
+  return {
+    filters,
+    page: page > 0 ? page : 1,
+    pageSize: pageSize > 0 ? pageSize : DEFAULT_PAGE_SIZE,
+  }
+}
+
+function toUrlString({ filters, page, pageSize }) {
+  const next = new URLSearchParams()
+  if (page > 1) next.set('page', String(page))
+  if (pageSize !== DEFAULT_PAGE_SIZE) next.set('page_size', String(pageSize))
+  FILTER_KEYS_LIST.forEach((key) => {
+    const v = filters[key]
+    if (!v) return
+    if (key === 'ordering' && v === DEFAULT_ORDERING) return
+    next.set(key, v)
+  })
+  return next.toString()
+}
+
 const FILTER_KEYS = ['severity', 'vehicle_type', 'status', 'date_from', 'date_to', 'search', 'ordering']
+
+const FILTER_KEYS_LIST = FILTER_KEYS
+
+const STATUS_LABELS = { pending: 'Pending', queued: 'Queued', running: 'Running', done: 'Done', failed: 'Failed' }
+const STATUS_CLASS = { failed: 'sev-high', running: 'sev-mod', queued: 'sev-mod', pending: 'sev-mod' }
+
+function StatusBadge({ status }) {
+  const known = STATUS_LABELS[status]
+  return (
+    <span className={`sev ${STATUS_CLASS[status] || 'bg-[rgba(148,163,184,0.12)] text-muted'}`}>
+      <i className={STATUS_CLASS[status] ? '' : 'bg-muted'} />
+      {known || status || '—'}
+    </span>
+  )
+}
+
+// Metrics are only meaningful for finished runs; failed/in-flight rows carry
+// placeholder zeros that would read as real results. Rows without a status
+// (older payloads) are treated as finished.
+const finished = (row) => !row.status || row.status === 'done'
 
 function fmtDate(iso) {
   if (!iso) return '—'
@@ -74,42 +138,53 @@ export default function HistoryPage() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { items, count, page, pages, pageSize, filters, status, error, pageOutOfRange } = useSelector((s) => s.history)
+  const { items, count, page, pages, pageSize, filters, status, error, errorStatus, fieldErrors, pageOutOfRange } = useSelector((s) => s.history)
   const fallbackPage = useSelector(selectHistoryFallbackPage)
 
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '')
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
-  const didHydrateRef = useRef(false)
+  const [ready, setReady] = useState(false)
+  const syncedOnceRef = useRef(false)
+  // URLs this component wrote itself; their arrival is not an external navigation.
+  const writtenUrlsRef = useRef(new Set())
+  const urlString = searchParams.toString()
+  const stateUrl = toUrlString({ filters, page, pageSize })
 
-  // One-time: hydrate filters/page/pageSize from the URL so it's shareable.
-  // Uses a ref guard (not local state) so this never fires more than once,
-  // even under StrictMode's double-invoke.
+  // URL -> state. Runs on mount (deep link / reload) and whenever the URL
+  // changes without the state having caused it (browser Back/Forward). All
+  // params are applied in ONE action so page size can't reset the page. The
+  // first fetch waits for this (`ready`) so no request is made with defaults.
   useEffect(() => {
-    if (didHydrateRef.current) return
-    didHydrateRef.current = true
-    const next = {}
-    FILTER_KEYS.forEach((key) => {
-      const v = searchParams.get(key)
-      if (v) next[key] = v
-    })
-    if (Object.keys(next).length) dispatch(setFilters(next))
-    const p = Number(searchParams.get('page'))
-    if (p) dispatch(setPage(p))
-    const ps = Number(searchParams.get('page_size'))
-    if (ps) dispatch(setPageSize(ps))
+    const own = writtenUrlsRef.current.has(urlString)
+    writtenUrlsRef.current.clear()
+    if (!own && urlString !== stateUrl) dispatch(hydrate(parseUrlState(searchParams)))
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReady(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [urlString])
 
-  // Fetch + keep the URL in sync whenever filters/page/pageSize change.
+  const dateRangeInvalid = !!(filters.date_from && filters.date_to && filters.date_from > filters.date_to)
+
+  // State -> URL (push so Back undoes the last change; the first normalization
+  // replaces) and fetch.
   useEffect(() => {
-    const params = { page, page_size: pageSize, ...filters }
-    dispatch(fetchHistory(params))
-    const next = new URLSearchParams()
-    Object.entries(params).forEach(([k, v]) => { if (v) next.set(k, String(v)) })
-    setSearchParams(next, { replace: true })
+    if (!ready) return
+    if (stateUrl !== urlString) {
+      writtenUrlsRef.current.add(stateUrl)
+      setSearchParams(new URLSearchParams(stateUrl), { replace: !syncedOnceRef.current })
+    }
+    syncedOnceRef.current = true
+    if (dateRangeInvalid) return
+    dispatch(fetchHistory({ page, page_size: pageSize, ...filters }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, pageSize, filters])
+  }, [ready, page, pageSize, filters])
+
+  // Keep the search box in step with state changes that didn't come from it.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (ready) setSearchInput(filters.search || '')
+  }, [ready, filters.search])
 
   // Debounced (300ms) search box -> filters.search
   useEffect(() => {
@@ -230,6 +305,10 @@ export default function HistoryPage() {
           <input
             id="history-date-from"
             type="date"
+            min="1900-01-01"
+            max="9999-12-31"
+            aria-invalid={(dateRangeInvalid || !!fieldErrors?.date_from) || undefined}
+            aria-describedby={(dateRangeInvalid || fieldErrors) ? 'history-filter-error' : undefined}
             value={filters.date_from}
             onChange={(e) => dispatch(setFilter({ key: 'date_from', value: e.target.value }))}
             className="h-9 rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3"
@@ -240,6 +319,10 @@ export default function HistoryPage() {
           <input
             id="history-date-to"
             type="date"
+            min="1900-01-01"
+            max="9999-12-31"
+            aria-invalid={(dateRangeInvalid || !!fieldErrors?.date_to) || undefined}
+            aria-describedby={(dateRangeInvalid || fieldErrors) ? 'history-filter-error' : undefined}
             value={filters.date_to}
             onChange={(e) => dispatch(setFilter({ key: 'date_to', value: e.target.value }))}
             className="h-9 rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3"
@@ -254,14 +337,32 @@ export default function HistoryPage() {
       </div>
 
       {/* Results */}
-      {status === 'pending' && !items.length ? (
+      {dateRangeInvalid ? (
+        <div id="history-filter-error" role="alert" className="card p-[18px] text-[13px] text-high">
+          The "From" date must be on or before the "To" date.
+        </div>
+      ) : status === 'pending' && !items.length ? (
         <div className="card overflow-hidden">
           <div className="p-[18px] flex flex-col gap-3">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-11 w-full" />)}
           </div>
         </div>
       ) : status === 'rejected' && !items.length && !pageOutOfRange ? (
+        errorStatus === 400 ? (
+          <div id="history-filter-error" role="alert" className="card p-[18px] text-[13px]">
+            <p className="text-high font-[550]">{error}</p>
+            {fieldErrors && (
+              <ul className="mt-1.5 text-text-2">
+                {Object.entries(fieldErrors).map(([field, msgs]) => (
+                  <li key={field}>{FIELD_LABELS[field] || field}: {[].concat(msgs).join(' ')}</li>
+                ))}
+              </ul>
+            )}
+            <button type="button" className="btn btn-ghost mt-3" onClick={handleResetFilters}>Clear filters</button>
+          </div>
+        ) : (
         <ErrorState message={error} onRetry={() => dispatch(fetchHistory({ page, page_size: pageSize, ...filters }))} />
+        )
       ) : count === 0 ? (
         hasActiveFilters ? (
           <EmptyState
@@ -294,6 +395,7 @@ export default function HistoryPage() {
                   </th>
                   <th>Smoke</th>
                   <th>Confidence</th>
+                  <th>Status</th>
                   <th>Severity</th>
                   <th></th>
                 </tr>
@@ -312,10 +414,11 @@ export default function HistoryPage() {
                       </div>
                     </td>
                     <td className="text-text-2">{fmtDate(row.created_at)}</td>
-                    <td className="mono">{row.total_vehicles ?? '—'}</td>
-                    <td className="mono">{row.total_smoke ?? '—'}</td>
-                    <td className="mono">{row.avg_confidence != null ? row.avg_confidence.toFixed(2) : '—'}</td>
-                    <td>{row.overall_severity ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
+                    <td className="mono">{finished(row) ? (row.total_vehicles ?? '—') : '—'}</td>
+                    <td className="mono">{finished(row) ? (row.total_smoke ?? '—') : '—'}</td>
+                    <td className="mono">{finished(row) && row.avg_confidence != null ? row.avg_confidence.toFixed(2) : '—'}</td>
+                    <td><StatusBadge status={row.status} /></td>
+                    <td>{finished(row) ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                     <td>
                       <div className="flex items-center gap-3">
                         <Link className="link" to={`/analysis/${row.analysis_id}`}>View</Link>
