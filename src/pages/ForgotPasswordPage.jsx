@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { validateEmail } from '../lib/validation'
-import { splitServerErrors } from '../lib/formErrors'
+import { splitServerErrors, throttleMessage } from '../lib/formErrors'
 import { requestPasswordReset } from '../features/auth/authSlice'
 import AuthHero from '../components/auth/AuthHero'
 
@@ -36,7 +36,7 @@ export default function ForgotPasswordPage() {
       const { fieldErrors, inlineError } = splitServerErrors(
         result.payload,
         ['email'],
-        'Too many requests. Please wait about a minute and try again.'
+        throttleMessage('Too many requests.', result.payload)
       )
       setError(fieldErrors.email || inlineError)
     }
@@ -61,6 +61,7 @@ export default function ForgotPasswordPage() {
                 </label>
                 <input
                   id="forgot-email"
+                  autoFocus
                   type="email"
                   autoComplete="email"
                   placeholder="hamza@transport.gov.pk"

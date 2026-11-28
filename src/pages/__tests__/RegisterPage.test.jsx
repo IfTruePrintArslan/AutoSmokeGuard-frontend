@@ -75,4 +75,26 @@ describe('RegisterPage', () => {
     expect(alert).toHaveTextContent(/at least 8 characters/i)
     expect(api.apiPost).not.toHaveBeenCalled()
   })
+
+  it('autofocuses the name field', () => {
+    renderRegisterPage()
+    expect(screen.getByLabelText('Name')).toHaveFocus()
+  })
+
+  it('says how long an hourly 429 really lasts', async () => {
+    api.apiPost.mockRejectedValueOnce(
+      new api.ApiError({ status: 429, code: 'throttled', detail: 'Request was throttled. Expected available in 3300 seconds.' })
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Hamza Khan')
+    await user.type(screen.getByLabelText('Email'), 'hamza@transport.gov.pk')
+    await user.type(screen.getByLabelText('Password'), 'Passw0rd123')
+    await user.type(screen.getByLabelText('Confirm password'), 'Passw0rd123')
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+    expect(await screen.findByText(/too many sign-up attempts.*about 55 minutes/i)).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Name'), 'x')
+    expect(screen.queryByText(/too many sign-up attempts/i)).not.toBeInTheDocument()
+  })
 })
