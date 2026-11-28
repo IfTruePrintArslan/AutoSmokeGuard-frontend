@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, within, act } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import { MemoryRouter } from 'react-router-dom'
@@ -159,5 +159,41 @@ describe('DashboardPage', () => {
     await screen.findByText('Detections over time')
     expect(screen.getByText(/no detections in this range/i)).toBeInTheDocument()
     expect(screen.queryByText(/not enough history yet/i)).not.toBeInTheDocument()
+  })
+
+  describe('polling cadence', () => {
+    afterEach(() => vi.useRealTimers())
+
+    async function advance(ms) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms)
+      })
+    }
+
+    it('polls every 30 s while idle and keeps polling an empty queue', async () => {
+      vi.useFakeTimers()
+      api.apiGet.mockResolvedValue(baseStats())
+      renderDashboard()
+      await advance(0)
+      expect(api.apiGet).toHaveBeenCalledTimes(1)
+      await advance(20000)
+      expect(api.apiGet).toHaveBeenCalledTimes(1)
+      await advance(11000)
+      expect(api.apiGet).toHaveBeenCalledTimes(2)
+      await advance(30000)
+      expect(api.apiGet).toHaveBeenCalledTimes(3)
+    })
+
+    it('polls every 5 s while jobs are active, and picks up a late job', async () => {
+      vi.useFakeTimers()
+      const active = [{ job_id: 'j1', analysis_id: 'a9', status: 'processing', progress: 10, media: { filename: 'x.mp4' } }]
+      api.apiGet.mockResolvedValueOnce(baseStats()).mockResolvedValue(baseStats({ processing_queue: active }))
+      renderDashboard()
+      await advance(0)
+      await advance(30500)
+      expect(api.apiGet).toHaveBeenCalledTimes(2)
+      await advance(5500)
+      expect(api.apiGet).toHaveBeenCalledTimes(3)
+    })
   })
 })

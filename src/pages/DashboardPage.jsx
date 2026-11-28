@@ -27,6 +27,8 @@ import { greetingLine } from '../lib/greeting'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
 
 const TERMINAL_STATUSES = new Set(['done', 'failed'])
+const ACTIVE_POLL_MS = 5000
+const IDLE_POLL_MS = 30000
 
 /* ── Custom tooltip ── */
 function CustomLineTooltip({ active, payload, label }) {
@@ -105,13 +107,17 @@ export default function DashboardPage() {
 
   const { data, status, error } = useSelector((s) => s.dashboard)
 
-  // Refreshes stats on an interval; stops backing off once nothing in the
-  // processing queue is still active, resumes automatically next mount.
+  // Refreshes stats every 30 s for as long as the page is mounted and
+  // visible (the hook pauses while the tab is hidden), dropping to 5 s only
+  // while the last response still has active jobs. It never stops on an empty
+  // queue, so a job started elsewhere (another tab, the API) shows up. Failed
+  // polls (5xx/network) back off and retry inside the hook.
   usePolling(fetchStats, 30, {
-    isDone: (result) => {
+    interval: (result) => {
       const queue = result?.payload?.processing_queue
-      if (!Array.isArray(queue)) return true
-      return queue.every((item) => TERMINAL_STATUSES.has(item.status))
+      const active =
+        Array.isArray(queue) && queue.some((item) => item && !TERMINAL_STATUSES.has(item.status))
+      return active ? ACTIVE_POLL_MS : IDLE_POLL_MS
     },
   })
 
