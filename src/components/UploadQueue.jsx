@@ -45,7 +45,7 @@ function IconClose() {
 ───────────────────────────────────────────── */
 function FileRow({ item, onRemove, onCancel, onRetry }) {
   const { status, previewUrl } = item
-  const canRetry = status === 'rejected' && !!getClientFile(item.id)
+  const canRetry = status === 'rejected' && item.retryable === true && !!getClientFile(item.id)
 
   return (
     <div className="flex gap-3.5 items-start">
