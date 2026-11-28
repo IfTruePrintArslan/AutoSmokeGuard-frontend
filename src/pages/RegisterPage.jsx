@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { register } from '../features/auth/authSlice'
@@ -18,6 +18,9 @@ export default function RegisterPage() {
   const navigate = useNavigate()
   const status = useSelector((state) => state.auth.status)
 
+  // Fields the user has edited; untouched fields are only validated on submit so
+  // blurring an empty autofocused field (e.g. by clicking a link) shows no error.
+  const dirty = useRef({})
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -78,8 +81,8 @@ export default function RegisterPage() {
               className={inputCls(!!errors.name)}
               placeholder="Hamza Khan"
               value={name}
-              onChange={(e) => { setName(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, name: '' })) }}
-              onBlur={() => setErrors((prev) => ({ ...prev, name: validateName(name) }))}
+              onChange={(e) => { dirty.current.name = true; setName(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, name: '' })) }}
+              onBlur={() => dirty.current.name && setErrors((prev) => ({ ...prev, name: validateName(name) }))}
               autoComplete="name"
               aria-invalid={!!errors.name}
               aria-describedby={errors.name ? 'reg-name-error' : undefined}
@@ -93,8 +96,8 @@ export default function RegisterPage() {
               className={inputCls(!!errors.email)}
               placeholder="hamza@transport.gov.pk"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, email: '' })) }}
-              onBlur={() => setErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
+              onChange={(e) => { dirty.current.email = true; setEmail(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, email: '' })) }}
+              onBlur={() => dirty.current.email && setErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
               autoComplete="email"
               aria-invalid={!!errors.email}
               aria-describedby={errors.email ? 'reg-email-error' : undefined}
@@ -108,8 +111,8 @@ export default function RegisterPage() {
               className={inputCls(!!errors.password)}
               placeholder="••••••••••"
               value={password}
-              onChange={(e) => { setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
-              onBlur={() => setErrors((prev) => ({ ...prev, password: validatePassword(password, true) }))}
+              onChange={(e) => { dirty.current.password = true; setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
+              onBlur={() => dirty.current.password && setErrors((prev) => ({ ...prev, password: validatePassword(password, true) }))}
               autoComplete="new-password"
               aria-invalid={!!errors.password}
               aria-describedby={errors.password ? 'reg-password-error' : undefined}
@@ -123,8 +126,8 @@ export default function RegisterPage() {
               className={inputCls(!!errors.confirm)}
               placeholder="••••••••••"
               value={confirm}
-              onChange={(e) => { setConfirm(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, confirm: '' })) }}
-              onBlur={() => setErrors((prev) => ({ ...prev, confirm: validateConfirm(password, confirm) }))}
+              onChange={(e) => { dirty.current.confirm = true; setConfirm(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, confirm: '' })) }}
+              onBlur={() => dirty.current.confirm && setErrors((prev) => ({ ...prev, confirm: validateConfirm(password, confirm) }))}
               autoComplete="new-password"
               aria-invalid={!!errors.confirm}
               aria-describedby={errors.confirm ? 'reg-confirm-error' : undefined}

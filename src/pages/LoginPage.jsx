@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { login } from '../features/auth/authSlice'
@@ -17,6 +17,9 @@ export default function LoginPage() {
   const location = useLocation()
   const status = useSelector((state) => state.auth.status)
 
+  // Fields the user has edited; untouched fields are only validated on submit so
+  // blurring an empty autofocused field (e.g. by clicking a link) shows no error.
+  const dirty = useRef({})
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [inlineError, setInlineError] = useState('')
@@ -77,8 +80,8 @@ export default function LoginPage() {
               className={inputCls(!!errors.email)}
               placeholder="hamza@transport.gov.pk"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, email: '' })) }}
-              onBlur={() => setErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
+              onChange={(e) => { dirty.current.email = true; setEmail(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, email: '' })) }}
+              onBlur={() => dirty.current.email && setErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
               autoComplete="email"
               aria-invalid={!!errors.email}
               aria-describedby={errors.email ? 'login-email-error' : undefined}
@@ -97,8 +100,8 @@ export default function LoginPage() {
               className={inputCls(!!errors.password)}
               placeholder="••••••••••"
               value={password}
-              onChange={(e) => { setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
-              onBlur={() => setErrors((prev) => ({ ...prev, password: validatePassword(password, false) }))}
+              onChange={(e) => { dirty.current.password = true; setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
+              onBlur={() => dirty.current.password && setErrors((prev) => ({ ...prev, password: validatePassword(password, false) }))}
               autoComplete="current-password"
               aria-invalid={!!errors.password}
               aria-describedby={errors.password ? 'login-password-error' : undefined}

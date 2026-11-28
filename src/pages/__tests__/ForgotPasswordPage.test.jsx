@@ -71,4 +71,15 @@ describe('ForgotPasswordPage', () => {
     await user.click(screen.getByRole('button', { name: /send reset link/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/about 55 minutes/i)
   })
+
+  it('does not validate the untouched autofocused field on blur, but does after typing', async () => {
+    const user = userEvent.setup()
+    renderForgotPasswordPage()
+    await user.click(document.body)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Email'), 'nope')
+    await user.tab()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/valid email/i)
+  })
 })
