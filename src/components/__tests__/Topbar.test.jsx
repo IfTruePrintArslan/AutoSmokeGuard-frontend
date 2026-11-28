@@ -252,3 +252,70 @@ describe('Topbar — accessible names and landmarks (B-L7-11 / B-L7-13)', () => 
     expect(screen.getByRole('banner')).toHaveTextContent('History')
   })
 })
+
+describe('Topbar - shortcut hint, palette rows, focus return (UX-11, UX-12)', () => {
+  const realPlatform = Object.getOwnPropertyDescriptor(window.navigator, 'platform')
+  function setPlatform(v) {
+    Object.defineProperty(window.navigator, 'platform', { value: v, configurable: true })
+  }
+  afterEach(() => {
+    if (realPlatform) Object.defineProperty(window.navigator, 'platform', realPlatform)
+    else delete window.navigator.platform
+  })
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.apiGet.mockResolvedValue({ results: [] })
+  })
+
+  it('shows Ctrl K off Mac', () => {
+    setPlatform('Win32')
+    renderTopbar()
+    expect(document.querySelector('kbd').textContent).toBe('Ctrl K')
+  })
+
+  it('shows the Command key on Mac', () => {
+    setPlatform('MacIntel')
+    renderTopbar()
+    expect(document.querySelector('kbd').textContent).toBe('\u2318K')
+  })
+
+  it('gives the mobile icon buttons a 44px hit area and the New analysis button a title', () => {
+    renderTopbar()
+    expect(screen.getByRole('button', { name: 'Open navigation menu' }).className).toMatch(/\bw-11\b/)
+    expect(screen.getByRole('button', { name: 'Search' }).className).toMatch(/\bh-11\b/)
+    const nu = screen.getByRole('button', { name: 'New analysis' })
+    expect(nu).toHaveAttribute('title', 'New analysis')
+  })
+
+  it('tells repeated filenames apart with date, short id and status, and shows a real thumbnail when there is a URL', async () => {
+    const base = { media: { filename: 'clip.mp4' }, status: 'done', overall_severity: 'low' }
+    api.apiGet.mockResolvedValue({
+      results: [
+        { ...base, analysis_id: 'aaaaaaaa-1111', created_at: '2026-11-27T10:05:00Z', preview_url: '/media/p1.jpg' },
+        { ...base, analysis_id: 'bbbbbbbb-2222', created_at: '2026-11-26T08:30:00Z', preview_url: null },
+      ],
+    })
+    renderTopbar()
+    fireEvent.click(screen.getByRole('button', { name: 'Search analyses by filename\u2026' }))
+    fireEvent.change(screen.getByPlaceholderText('Search analyses by filename\u2026'), { target: { value: 'clip' } })
+    const rows = await screen.findAllByText('clip.mp4', {}, { timeout: 2000 })
+    expect(rows).toHaveLength(2)
+    expect(screen.getByText(/aaaaaaaa/)).toBeInTheDocument()
+    expect(screen.getByText(/bbbbbbbb/)).toBeInTheDocument()
+    const imgs = document.querySelectorAll('[role="dialog"] img')
+    expect(imgs).toHaveLength(1)
+    expect(imgs[0].getAttribute('src')).toContain('/media/p1.jpg')
+  })
+
+  it('returns focus to the Search trigger after Escape, even when opened with the keyboard shortcut', async () => {
+    renderTopbar()
+    expect(document.activeElement).toBe(document.body)
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
+    const input = await screen.findByPlaceholderText('Search analyses by filename\u2026')
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)) })
+    expect(document.activeElement).toBe(input)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search analyses by filename\u2026' }))
+  })
+})

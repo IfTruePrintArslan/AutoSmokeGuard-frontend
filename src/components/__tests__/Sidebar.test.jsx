@@ -184,3 +184,36 @@ describe('Sidebar — nav landmarks are labelled (B-L7-13)', () => {
     expect(new Set(names).size).toBe(navs.length)
   })
 })
+
+describe('Sidebar - collapsed rail and touch targets (UX-11, UX-14)', () => {
+  afterEach(() => {
+    delete window.matchMedia
+  })
+
+  it('keeps the brand mark visible in the collapsed desktop rail', () => {
+    mockMatchMedia(() => false)
+    const { container } = renderSidebar({ sidebarCollapsed: true })
+    const mark = container.querySelector('[data-testid="brand-mark"]')
+    expect(mark).not.toBeNull()
+    expect(mark.className).not.toMatch(/min-\[769px\]:hidden/)
+  })
+
+  it('gives Sign out a 44px hit area on mobile', () => {
+    mockMatchMedia(() => true)
+    const { container } = renderSidebar({ mobileNavOpen: true })
+    const btn = container.querySelector('button[aria-label="Sign out"]')
+    expect(btn.className).toMatch(/\bw-11\b/)
+    expect(btn.className).toMatch(/\bh-11\b/)
+  })
+
+  it('only renders hover tooltips for nav links while the rail is collapsed', () => {
+    mockMatchMedia(() => false)
+    const { container, unmount } = renderSidebar({ sidebarCollapsed: false })
+    const link = container.querySelector('a[href="/dashboard"]')
+    expect(link.querySelector('[role="tooltip"]').className).toMatch(/hidden/)
+    unmount()
+    const r2 = renderSidebar({ sidebarCollapsed: true })
+    const link2 = r2.container.querySelector('a[href="/dashboard"]')
+    expect(link2.querySelector('[role="tooltip"]').className).toMatch(/min-\[769px\]:block/)
+  })
+})

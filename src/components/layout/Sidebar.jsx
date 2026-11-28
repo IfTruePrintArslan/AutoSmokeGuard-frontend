@@ -105,11 +105,21 @@ function IconChevronRight() {
 }
 
 /* ---------- Styled hover tooltip ---------- */
-function RailTooltip({ label }) {
+// Only meaningful on the desktop rail while it is collapsed (labels are
+// hidden then). `onlyWhenCollapsed` keeps it out of the way otherwise so an
+// expanded sidebar never drops a tooltip onto the page text. The reveal is
+// delayed so merely moving the pointer across the rail does not flash them,
+// and it also shows for keyboard focus.
+function RailTooltip({ label, onlyWhenCollapsed = false, collapsed = false }) {
+  const visibility = onlyWhenCollapsed
+    ? collapsed
+      ? 'hidden min-[769px]:block'
+      : 'hidden'
+    : ''
   return (
     <span
       role="tooltip"
-      className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 whitespace-nowrap rounded-md border border-[#2e2e2e] bg-[#1a1a1a] px-2 py-1 text-[12px] font-medium text-[#ededed] opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 z-[60]"
+      className={`pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 whitespace-nowrap rounded-md border border-[#2e2e2e] bg-[#1a1a1a] px-2 py-1 text-[12px] font-medium text-[#ededed] opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-hover:delay-500 group-focus-visible:opacity-100 z-[60] ${visibility}`}
     >
       {label}
     </span>
@@ -146,7 +156,7 @@ function SideNavLink({ to, icon, children, badge, onNavigate, collapsed }) {
           {badge}
         </span>
       )}
-      <RailTooltip label={String(children)} />
+      <RailTooltip label={String(children)} onlyWhenCollapsed collapsed={collapsed} />
     </NavLink>
   )
 }
@@ -267,16 +277,14 @@ export default function Sidebar() {
         className={[
           'flex items-center pb-[22px] pt-[4px]',
           collapsed
-            ? 'min-[769px]:justify-center px-[2px] gap-0 min-[769px]:gap-0'
+            ? 'min-[769px]:flex-col min-[769px]:justify-center min-[769px]:gap-3 px-[2px] gap-0'
             : 'gap-[10px] px-[10px]',
         ].join(' ')}
       >
-        {/* Shield logo mark — hidden at ≥769px when collapsed */}
+        {/* Shield logo mark — stays visible in the collapsed rail */}
         <div
-          className={[
-            'flex items-center justify-center rounded-[10px] bg-[#fafafa]',
-            collapsed ? 'min-[769px]:hidden' : '',
-          ].join(' ')}
+          data-testid="brand-mark"
+          className="flex items-center justify-center rounded-[10px] bg-[#fafafa]"
           style={{ width: '34px', height: '34px', flexShrink: 0 }}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
@@ -302,7 +310,7 @@ export default function Sidebar() {
             'relative group hidden min-[769px]:flex items-center justify-center rounded-[7px] text-muted',
             'hover:text-[#a3a3a3] hover:bg-[#1a1a1a] transition-colors',
             // When expanded: push it to the far right with ml-auto
-            collapsed ? 'ml-[6px]' : 'ml-auto',
+            collapsed ? 'min-[769px]:ml-0' : 'ml-auto',
           ].join(' ')}
           style={{
             width: '28px',
@@ -392,19 +400,17 @@ export default function Sidebar() {
             ].join(' ')}
             style={{ flex: 1 }}
           >
-            <b className="block text-[12.5px] font-semibold truncate">{displayName}</b>
-            <span className="text-[11px] text-muted truncate block">{displaySub}</span>
+            <b className="block text-[12.5px] font-semibold truncate" title={displayName}>{displayName}</b>
+            <span className="text-[11px] text-muted truncate block" title={displaySub || undefined}>{displaySub}</span>
           </div>
 
           {/* Logout button — hidden at ≥769px when collapsed */}
           <button
             onClick={handleLogout}
             aria-label="Sign out"
-            className="relative group"
+            className="relative group w-11 h-11 min-[769px]:w-7 min-[769px]:h-7"
             style={{
               flexShrink: 0,
-              width: '28px',
-              height: '28px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
