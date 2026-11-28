@@ -11,10 +11,18 @@ describe('StatusBadge', () => {
   })
 
   it('uses the same neutral fallback for unknown statuses', () => {
-    render(<StatusBadge status="cancelled" />)
-    const pill = screen.getByText('cancelled')
+    render(<StatusBadge status="mystery" />)
+    const pill = screen.getByText('mystery')
     expect(pill).toHaveClass('text-text-2')
     expect(pill).not.toHaveClass('text-muted')
+  })
+
+  it('reads Cancelled in the neutral text-2 pill, not the failed red', () => {
+    render(<StatusBadge status="cancelled" />)
+    const pill = screen.getByText('Cancelled')
+    expect(pill).toHaveClass('text-text-2')
+    expect(pill).not.toHaveClass('text-muted')
+    expect(pill).not.toHaveClass('sev-high')
   })
 
   it('keeps the semantic class for pending/queued/running/failed', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
@@ -629,6 +629,131 @@ describe('AnalysisDetailView failed panel', () => {
   })
 })
 
+function routeApi(map) {
+  api.apiGet.mockImplementation(async (path) => {
+    for (const [prefix, value] of map) {
+      if (path.startsWith(prefix)) return typeof value === 'function' ? value(path) : value
+    }
+    throw new Error(`unmocked ${path}`)
+  })
+}
+
+describe('AnalysisDetailView cancel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const runningStatus = (over = {}) => ({
+    job_id: 'a1', analysis_id: 'a1', status: 'running', progress: 40, stage: 'detecting',
+    cancel_requested: false, ...over,
+  })
+
+  it('offers Cancel analysis while running and confirms before sending', async () => {
+    routeApi([['/api/status/', runningStatus()], ['/api/analysis/a1', runningDetail]])
+    api.apiPost.mockResolvedValue(runningStatus({ stage: 'cancelling', cancel_requested: true }))
+    renderAnalysisDetail('a1')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel analysis' }))
+    expect(screen.getByText('Cancel this analysis?')).toBeInTheDocument()
+    expect(screen.getByText('Progress so far will be discarded.')).toBeInTheDocument()
+    expect(api.apiPost).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep running' }))
+    expect(api.apiPost).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel analysis' }))
+    const dialogButton = within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel analysis' })
+    fireEvent.click(dialogButton)
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith('/api/analysis/a1/cancel', {}))
+    expect(await screen.findAllByText('Cancelling…')).not.toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Cancelling…' })).toBeDisabled()
+  })
+
+  it('is disabled and reads Cancelling… when the server says a cancel was requested', async () => {
+    routeApi([['/api/status/', runningStatus({ stage: 'cancelling', cancel_requested: true })], ['/api/analysis/a1', { ...runningDetail, cancel_requested: true }]])
+    renderAnalysisDetail('a1')
+    const btn = await screen.findByRole('button', { name: 'Cancelling…' })
+    expect(btn).toBeDisabled()
+  })
+
+  it('shows a neutral Cancelled view with Run again, no failure details and no results', async () => {
+    routeApi([['/api/analysis/a1', { ...runningDetail, status: 'cancelled', progress: 30, end_time: '2026-01-02T10:30:00Z', report_status: 'skipped' }]])
+    api.apiPost.mockResolvedValue({ analysis_id: 'a2', job_id: 'a2', status: 'queued' })
+    renderAnalysisDetail('a1')
+
+    expect(await screen.findByText('Analysis cancelled')).toBeInTheDocument()
+    expect(screen.queryByText('Technical details')).not.toBeInTheDocument()
+    expect(screen.queryByText("The analysis couldn't finish.")).not.toBeInTheDocument()
+    expect(screen.queryByText('Detections')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /report/i })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run again' }))
+    await waitFor(() =>
+      expect(api.apiPost).toHaveBeenCalledWith('/api/analyze', expect.objectContaining({ media_id: 'm1' }))
+    )
+  })
+
+  it('stops polling the status once it reports cancelled', async () => {
+    vi.useFakeTimers()
+    try {
+      routeApi([
+        ['/api/status/', runningStatus({ status: 'cancelled', stage: 'cancelled', cancel_requested: true })],
+        ['/api/analysis/a1', runningDetail],
+      ])
+      renderAnalysisDetail('a1')
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      const statusCalls = () => api.apiGet.mock.calls.filter(([p]) => p.startsWith('/api/status/')).length
+      const before = statusCalls()
+      expect(before).toBeGreaterThan(0)
+      await act(async () => { await vi.advanceTimersByTimeAsync(30000) })
+      expect(statusCalls()).toBe(before)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('AnalysisDetailView media length and resolution', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('shows Video length (m:ss) next to Processing time and the resolution', async () => {
+    api.apiGet.mockResolvedValue({
+      ...doneDetail,
+      media: { ...doneDetail.media, width: 1920, height: 1080, duration_seconds: 125.4, fps: 30, frame_count: 3762 },
+    })
+    renderAnalysisDetail('a1')
+    expect(await screen.findByText('Video length')).toBeInTheDocument()
+    expect(screen.getByText('2:05')).toBeInTheDocument()
+    expect(screen.getByText('Processing time')).toBeInTheDocument()
+    expect(screen.getByText(/1920 × 1080/)).toBeInTheDocument()
+  })
+
+  it('hides length and resolution when the metadata is null', async () => {
+    api.apiGet.mockResolvedValue({
+      ...doneDetail,
+      media: { ...doneDetail.media, width: null, height: null, duration_seconds: null, fps: null, frame_count: null },
+    })
+    renderAnalysisDetail('a1')
+    expect(await screen.findByText('Processing time')).toBeInTheDocument()
+    expect(screen.queryByText('Video length')).not.toBeInTheDocument()
+    expect(screen.queryByText(/×/)).not.toBeInTheDocument()
+  })
+
+  it('shows resolution but no length tile for images, and tolerates extra smoke keys', async () => {
+    api.apiGet.mockResolvedValue({
+      ...doneDetail,
+      media: { ...doneDetail.media, media_type: 'image', width: 640, height: 480, duration_seconds: null },
+      vehicles: [{ ...doneDetail.vehicles[0], smoke: { ...doneDetail.vehicles[0].smoke, mask_box: { x: 1, y: 2, width: 3, height: 4, frame_index: 0 } } }],
+    })
+    renderAnalysisDetail('a1')
+    expect(await screen.findByText(/640 × 480/)).toBeInTheDocument()
+    expect(screen.queryByText('Video length')).not.toBeInTheDocument()
+  })
+})
+
 describe('AnalysisDetailView recoverable connection state (D2)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -813,7 +938,7 @@ describe('Analysis UX fixes', () => {
     expect(screen.getByText('RuntimeError: CUDA out of memory.').closest('details')).not.toBeNull()
   })
 
-  it('shows the staged pipeline for a running analysis and no Cancel button', async () => {
+  it('shows the staged pipeline and a Cancel button for a running analysis', async () => {
     api.apiGet.mockImplementation((path) =>
       path.startsWith('/api/status/')
         ? Promise.resolve({ job_id: 'a1', analysis_id: 'a1', status: 'running', progress: 50, stage: 'segmenting' })
@@ -822,7 +947,7 @@ describe('Analysis UX fixes', () => {
     renderAnalysisDetail('a1')
     const steps = await screen.findByRole('list', { name: 'Analysis steps' })
     expect(steps.querySelector('[aria-current="step"]')).toHaveTextContent('Segmenting smoke')
-    expect(screen.queryByRole('button', { name: /cancel/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel analysis' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Preview of clip.mp4/ })).toBeInTheDocument()
   })
 

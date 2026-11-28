@@ -47,3 +47,13 @@ describe('isFinished', () => {
     expect(isFinished({ status: 'done' })).toBe(true)
   })
 })
+
+describe('cancel stages', () => {
+  it('labels cancelling and cancelled', () => {
+    expect(stageLabel('cancelling')).toBe('Cancelling')
+    expect(stageLabel('cancelled')).toBe('Cancelled')
+  })
+  it('does not treat a cancelled row as finished (no metrics)', () => {
+    expect(isFinished({ status: 'cancelled' })).toBe(false)
+  })
+})

@@ -10,6 +10,8 @@ import reducer, {
   pollStatus,
   fetchAnalysis,
   deleteAnalysis,
+  cancelAnalysis,
+  TERMINAL_STATUSES,
   clearPolling,
   prunePolling,
   clearPollError,
@@ -426,5 +428,88 @@ describe('fetchAnalysis error classification', () => {
     resolveNext({ analysis_id: 'a2', status: 'running', progress: 1 })
     await pending
     expect(store.getState().analysis.detail.notFound).toBe(false)
+  })
+})
+
+describe('cancelled runs and cancelAnalysis', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('treats cancelled as terminal alongside done and failed', () => {
+    expect([...TERMINAL_STATUSES].sort()).toEqual(['cancelled', 'done', 'failed'])
+    expect(isTerminalStatus('cancelled')).toBe(true)
+    expect(isTerminalStatus('running')).toBe(false)
+  })
+
+  it('a cancelled job is not counted as active and is pruned from polling', async () => {
+    const store = createTestStore()
+    api.apiPost.mockResolvedValueOnce(statusObj('j1', { status: 'queued', progress: 0 }))
+    await store.dispatch(startAnalysis({ media_id: 'm1' }))
+    api.apiPost.mockResolvedValueOnce(statusObj('j2', { status: 'queued', progress: 0 }))
+    await store.dispatch(startAnalysis({ media_id: 'm2' }))
+
+    api.apiGet.mockResolvedValueOnce(statusObj('j1', { status: 'cancelled', stage: 'cancelled', cancel_requested: true }))
+    await store.dispatch(pollStatus('j1'))
+    expect(selectActiveJobIds(store.getState())).toEqual(['j2'])
+
+    api.apiGet.mockResolvedValueOnce(statusObj('j2', { status: 'running' }))
+    await store.dispatch(pollStatus('j2'))
+    expect(store.getState().analysis.polling.j1).toBeUndefined()
+  })
+
+  it('posts to the cancel endpoint and stores the returned StatusObj', async () => {
+    const store = createTestStore()
+    api.apiPost.mockResolvedValueOnce(statusObj('j1', { status: 'running', stage: 'detecting' }))
+    await store.dispatch(startAnalysis({ media_id: 'm1' }))
+
+    api.apiPost.mockResolvedValueOnce(
+      statusObj('j1', { status: 'running', stage: 'cancelling', cancel_requested: true })
+    )
+    await store.dispatch(cancelAnalysis('j1'))
+
+    expect(api.apiPost).toHaveBeenLastCalledWith('/api/analysis/j1/cancel', {})
+    expect(store.getState().analysis.polling.j1.cancel_requested).toBe(true)
+    expect(store.getState().analysis.polling.j1.stage).toBe('cancelling')
+  })
+
+  it('a queued job cancelled at once ends up terminal', async () => {
+    const store = createTestStore()
+    api.apiPost.mockResolvedValueOnce(statusObj('j1', { status: 'queued', progress: 0 }))
+    await store.dispatch(startAnalysis({ media_id: 'm1' }))
+    api.apiPost.mockResolvedValueOnce(
+      statusObj('j1', { status: 'cancelled', stage: 'cancelled', cancel_requested: true })
+    )
+    await store.dispatch(cancelAnalysis('j1'))
+    expect(store.getState().analysis.polling.j1.status).toBe('cancelled')
+    expect(selectActiveJobIds(store.getState())).toEqual([])
+  })
+
+  it('409 analysis_already_finished rejects with the final status and re-reads the run', async () => {
+    const store = createTestStore()
+    api.apiPost.mockRejectedValueOnce(
+      new api.ApiError({
+        status: 409,
+        code: 'analysis_already_finished',
+        detail: 'Already finished.',
+        body: { analysis_id: 'j1', job_id: 'j1', status: 'done', code: 'analysis_already_finished' },
+      })
+    )
+    api.apiGet.mockResolvedValue(statusObj('j1', { status: 'done', progress: 100 }))
+    const result = await store.dispatch(cancelAnalysis('j1'))
+
+    expect(cancelAnalysis.rejected.match(result)).toBe(true)
+    expect(result.payload.code).toBe('analysis_already_finished')
+    expect(result.payload.run_status).toBe('done')
+    expect(api.apiGet).toHaveBeenCalledWith('/api/status/j1')
+    expect(api.apiGet).toHaveBeenCalledWith('/api/analysis/j1')
+  })
+
+  it('other cancel failures do not trigger a re-read', async () => {
+    const store = createTestStore()
+    api.apiPost.mockRejectedValueOnce(new api.ApiError({ status: 404, code: 'analysis_not_found', detail: 'nope' }))
+    const result = await store.dispatch(cancelAnalysis('j1'))
+    expect(result.payload.status).toBe(404)
+    expect(api.apiGet).not.toHaveBeenCalled()
   })
 })

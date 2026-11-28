@@ -57,6 +57,7 @@ const STATUS_OPTIONS = [
   { value: 'running', label: 'Running' },
   { value: 'done', label: 'Done' },
   { value: 'failed', label: 'Failed' },
+  { value: 'cancelled', label: 'Cancelled' },
 ]
 const ORDERING_OPTIONS = [
   { value: '-created_at', label: 'Newest first' },
