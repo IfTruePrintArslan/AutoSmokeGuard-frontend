@@ -115,11 +115,12 @@ describe('DashboardPage', () => {
 
     const table = await screen.findByRole('table')
     const headerCells = within(table).getAllByRole('columnheader')
-    expect(headerCells).toHaveLength(5)
+    expect(headerCells).toHaveLength(6)
     expect(headerCells[0]).toHaveTextContent('Source')
     expect(headerCells[1]).toHaveTextContent('Vehicle detections')
     expect(headerCells[2]).toHaveTextContent('Confidence')
-    expect(headerCells[3]).toHaveTextContent('Severity')
+    expect(headerCells[3]).toHaveTextContent('Status')
+    expect(headerCells[4]).toHaveTextContent('Severity')
 
     const rows = within(table).getAllByRole('row')
     const bodyCells = within(rows[1]).getAllByRole('cell')
@@ -129,6 +130,29 @@ describe('DashboardPage', () => {
     // never the filename, and never blank.
     expect(bodyCells[1]).toHaveTextContent('4')
     expect(bodyCells[1]).not.toHaveTextContent('clip.mp4')
+  })
+
+  it('shows status and dashes for failed/in-flight recent rows (B-RB-2)', async () => {
+    const m = (f) => ({ media_id: f, filename: f, media_type: 'image', url: '/x' })
+    api.apiGet.mockResolvedValue(baseStats({
+      recent_analyses: [
+        { analysis_id: 'f', media: m('failed.jpg'), status: 'failed', total_vehicles: 0, avg_confidence: 0, overall_severity: null },
+        { analysis_id: 'r', media: m('live.jpg'), status: 'running', total_vehicles: 2, avg_confidence: 0.5, overall_severity: 'high' },
+        { analysis_id: 'd', media: m('ok.jpg'), status: 'done', total_vehicles: 4, avg_confidence: 0.9, overall_severity: 'high' },
+      ],
+    }))
+    renderDashboard()
+
+    const table = await screen.findByRole('table')
+    expect(within(table).getByText('Failed')).toBeInTheDocument()
+    expect(within(table).getByText('Running')).toBeInTheDocument()
+    expect(within(table).getByText('Done')).toBeInTheDocument()
+    const failedRow = within(table).getByText('failed.jpg').closest('tr')
+    expect(failedRow).not.toHaveTextContent('0.00')
+    expect(failedRow).not.toHaveTextContent('Unknown')
+    const runningRow = within(table).getByText('live.jpg').closest('tr')
+    expect(runningRow).not.toHaveTextContent('High')
+    expect(within(runningRow).getAllByText('—').length).toBe(3)
   })
 
   it('renders a healthy multi-day series as the normal trend chart, with no sparse-history notice', async () => {
