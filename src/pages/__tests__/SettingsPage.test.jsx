@@ -91,6 +91,15 @@ describe('SettingsPage', () => {
     expect(screen.queryByText(/administrator access required/i)).not.toBeInTheDocument()
   })
 
+  it('uses h2 for card titles under the page h1 (no skipped level)', async () => {
+    api.apiGet.mockResolvedValueOnce(settingsPayload)
+    renderSettingsPage('admin')
+    await screen.findByLabelText('Max upload size')
+    expect(screen.getByRole('heading', { level: 2, name: 'Account' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'System configuration' })).toBeInTheDocument()
+    expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0)
+  })
+
   it('sends only the changed field(s) plus the loaded updated_at in the PATCH (D14, B-L6-5)', async () => {
     api.apiGet.mockResolvedValueOnce(settingsPayload)
     api.apiPatch.mockResolvedValueOnce({ ...settingsPayload, max_upload_mb: 600 })

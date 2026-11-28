@@ -128,7 +128,7 @@ function CommandPalette({ onClose }) {
                 <div className="thumb shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="text-[13px] font-[550] truncate">{row.media?.filename}</div>
-                  <div className="text-[11px] text-muted mt-0.5 capitalize">{row.status}</div>
+                  <div className="text-[11px] text-text-2 mt-0.5 capitalize">{row.status}</div>
                 </div>
                 {row.overall_severity && <SeverityBadge severity={row.overall_severity} />}
               </button>
@@ -185,9 +185,7 @@ export default function Topbar() {
       {/* Breadcrumb */}
       <div className="text-[12.5px] text-[#a3a3a3] truncate">
         <span className="hidden sm:inline">Workspace / </span>
-        <h1 className="inline text-[12.5px] font-normal">
-          <b className="text-[#ededed] font-semibold">{label}</b>
-        </h1>
+        <b className="text-[#ededed] font-semibold">{label}</b>
       </div>
 
       {/* Search — full box on lg+, icon-only button below lg.
