@@ -16,6 +16,7 @@ import { setSetting, resetSettings, resolveDisplaySettings, startAnalysis } from
 import { addFiles as addFilesAction, uploadFile } from '../features/upload/uploadSlice'
 import { fetchSettings } from '../features/settings/settingsSlice'
 import { pushToast } from '../features/ui/uiSlice'
+import useMediaQuery from '../hooks/useMediaQuery'
 
 /* ─────────────────────────────────────────────
    Constants & validation — the hardcoded lists below are ONLY the fallback
@@ -81,6 +82,8 @@ function detectorDisplayName(id) {
 export default function UploadPage() {
   const [dragOver, setDragOver] = useState(false)
   const [starting, setStarting] = useState(false)
+  // Touch screens can't drag files, so the dropzone copy says "tap" there.
+  const isTouch = useMediaQuery('(pointer: coarse)')
 
   const dispatch = useDispatch()
   const navigate = useNavigate()
@@ -147,7 +150,7 @@ export default function UploadPage() {
 
         if (seenKeys.has(key)) {
           // Surfaced explicitly — silently dropping this meant the second
-          // camera's footage was never analysed, with nothing to notice.
+          // camera's footage was never analyzed, with nothing to notice.
           skippedNames.push(f.name)
           dispatch(
             addFilesAction([
@@ -271,7 +274,7 @@ export default function UploadPage() {
       ]
       if (openIds.length === 1) {
         if (alreadyRunning.length === 1 && succeeded.length === 0) {
-          dispatch(pushToast({ message: 'Already being analysed — opening the running analysis.', variant: 'info' }))
+          dispatch(pushToast({ message: 'Already being analyzed — opening the running analysis.', variant: 'info' }))
         }
         navigate(`/analysis/${openIds[0]}`)
       } else if (openIds.length > 1) {
@@ -279,8 +282,8 @@ export default function UploadPage() {
         const message = !alreadyRunning.length
           ? `Started ${newCount} analyses.`
           : newCount === 0
-            ? `${alreadyRunning.length} analyses already being analysed.`
-            : `Started ${newCount} ${newCount === 1 ? 'analysis' : 'analyses'}; ${alreadyRunning.length} already being analysed.`
+            ? `${alreadyRunning.length} analyses already being analyzed.`
+            : `Started ${newCount} ${newCount === 1 ? 'analysis' : 'analyses'}; ${alreadyRunning.length} already being analyzed.`
         dispatch(pushToast({ message, variant: 'success' }))
         navigate('/analysis')
       }
@@ -290,7 +293,7 @@ export default function UploadPage() {
   }
 
   return (
-    <div className="flex flex-col xl:h-full">
+    <div className={'flex flex-col xl:h-full' + (queueItems.length > 0 ? ' max-xl:pb-28' : '')}>
       {/* Page header */}
       <div className="page-head">
         <div>
@@ -343,14 +346,14 @@ export default function UploadPage() {
           >
             <div
               className={
-                'border-[1.5px] border-dashed rounded-[11px] flex flex-col items-center justify-center h-[220px] sm:h-[260px] xl:h-[300px] px-4 text-center transition-[border-color,background] duration-150 ease-out ' +
+                'border-[1.5px] border-dashed rounded-[11px] flex flex-col items-center justify-center min-h-[220px] sm:min-h-[260px] xl:min-h-[300px] py-7 px-4 text-center transition-[border-color,background] duration-150 ease-out ' +
                 (dragOver ? 'border-accent bg-[rgba(250,250,250,0.04)]' : 'border-white/40')
               }
             >
               <div className="w-[58px] h-[58px] rounded-[16px] bg-accent-glow text-accent flex items-center justify-center mb-[18px] shadow-[0_0_0_8px_rgba(255,255,255,0.05)]">
                 <IconUpload />
               </div>
-              <h2 className="text-[16.5px] font-[620]">Drag &amp; drop traffic footage</h2>
+              <h2 className="text-[16.5px] font-[620]">{isTouch ? 'Tap to choose files' : 'Drag & drop traffic footage'}</h2>
               <p className="text-[13px] text-text-2 mt-[7px]">
                 or{' '}
                 <button
@@ -360,7 +363,7 @@ export default function UploadPage() {
                 >
                   browse files
                 </button>{' '}
-                from your computer
+                {isTouch ? 'from your device' : 'from your computer'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
                 {limits.formats.map((f) => (
@@ -368,8 +371,8 @@ export default function UploadPage() {
                     {f.toUpperCase()}
                   </span>
                 ))}
-                <em className="not-italic text-[11.5px] text-muted ml-1">· up to {fmtLimit(limits.maxMb)}</em>
               </div>
+              <p className="text-[11.5px] text-muted mt-2.5">Up to {fmtLimit(limits.maxMb)} per file</p>
             </div>
           </div>
 
@@ -459,21 +462,33 @@ export default function UploadPage() {
               </div>
             </div>
 
-            <button
-              className="btn btn-pri w-full h-[42px] justify-center mt-[22px] disabled:opacity-50 disabled:cursor-not-allowed"
-              type="button"
-              disabled={readyCount === 0 || starting}
-              onClick={handleStartAnalysis}
+            {/* With a queue, this block pins to the bottom of the viewport below
+                xl so Start analysis is reachable without scrolling past the
+                queue. On desktop it stays in the card as before. */}
+            <div
+              className={
+                'mt-[22px] ' +
+                (queueItems.length > 0
+                  ? 'max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:z-30 max-xl:mt-0 max-xl:bg-surface max-xl:border-t max-xl:border-line max-xl:px-4 max-xl:pt-3 max-xl:pb-3'
+                  : '')
+              }
             >
-              {starting && <Spinner size={14} />}
-              {starting ? 'Starting…' : 'Start analysis'}
-            </button>
+              <button
+                className="btn btn-pri w-full h-11 xl:h-[42px] justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                type="button"
+                disabled={readyCount === 0 || starting}
+                onClick={handleStartAnalysis}
+              >
+                {starting && <Spinner size={14} />}
+                {starting ? 'Starting…' : 'Start analysis'}
+              </button>
 
-            <p className="text-[11.5px] text-muted text-center mt-3">
-              Estimated processing time:{' '}
-              <b className="text-text-2">~{readyCount < 3 ? '2 min' : `${Math.ceil(readyCount * 0.8)} min`}</b>{' '}
-              for {readyCount} ready file{readyCount !== 1 ? 's' : ''}
-            </p>
+              <p className="text-[11.5px] text-muted text-center mt-3">
+                Estimated processing time:{' '}
+                <b className="text-text-2">~{readyCount < 3 ? '2 min' : `${Math.ceil(readyCount * 0.8)} min`}</b>{' '}
+                for {readyCount} ready file{readyCount !== 1 ? 's' : ''}
+              </p>
+            </div>
           </div>
         </div>
         </div>

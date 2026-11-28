@@ -198,6 +198,7 @@ describe('uploadFile queue row always reaches a final state (D29)', () => {
     expect(item.status).toBe('uploaded')
     expect(item.progress).toBe(100)
     expect(item.media_id).toBe('m1')
+    expect(item.sub).toBe('Ready for analysis')
   })
 
   it('surfaces a friendly message for a server validation failure', async () => {
