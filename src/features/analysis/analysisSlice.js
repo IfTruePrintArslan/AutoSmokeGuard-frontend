@@ -52,7 +52,14 @@ const initialState = {
 
 function extractRejection(err) {
   if (err instanceof ApiError) {
-    return { status: err.status, detail: err.detail, code: err.code, errors: err.fieldErrors }
+    return {
+      status: err.status,
+      detail: err.detail,
+      code: err.code,
+      errors: err.fieldErrors,
+      // 409 analysis_in_progress names the run already in flight.
+      analysis_id: err.body?.analysis_id ?? null,
+    }
   }
   return { status: 0, detail: err?.message || 'Something went wrong.', code: null, errors: {} }
 }
