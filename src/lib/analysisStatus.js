@@ -15,6 +15,8 @@ const STAGE_LABELS = {
   'writing artifacts': 'Generating report',
   done: 'Done',
   failed: 'Failed',
+  cancelling: 'Cancelling',
+  cancelled: 'Cancelled',
 }
 
 export function stageLabel(stage, fallback = 'Processing') {

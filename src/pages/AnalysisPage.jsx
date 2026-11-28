@@ -14,6 +14,7 @@ import {
   fetchAnalysis,
   generateReport,
   startAnalysis,
+  cancelAnalysis,
   isTerminalStatus,
   selectActiveJobs,
   selectActiveJobIds,
@@ -37,6 +38,7 @@ import Skeleton from '../components/ui/Skeleton'
 import EmptyState from '../components/ui/EmptyState'
 import ErrorState from '../components/ui/ErrorState'
 import InfoTooltip from '../components/ui/InfoTooltip'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 import { apiDownload, mediaUrl } from '../lib/api'
 import { severityCountsToDistribution } from '../lib/severity'
 import { nextReportPollDelayMs, reportBudgetRemainingMs } from '../lib/reportBudget'
@@ -64,6 +66,15 @@ function fmtSampleRate(rate) {
 function pluralFrames(n) {
   if (n === null || n === undefined) return 'Frames processed: —'
   return `${n} ${n === 1 ? 'frame' : 'frames'} processed`
+}
+
+function positiveNumber(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
+}
+
+function positiveInt(v) {
+  const n = positiveNumber(v)
+  return n === null ? null : Math.round(n)
 }
 
 function fmtSeconds(sec) {
@@ -350,6 +361,8 @@ function AnalysisDetailView({ analysisId }) {
   const [lightboxIndex, setLightboxIndex] = useState(0)
   const [generating, setGenerating] = useState(false)
   const [rerunning, setRerunning] = useState(false)
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false)
+  const [cancelRequesting, setCancelRequesting] = useState(false)
   const [tablePage, setTablePage] = useState(1)
   const [tablePageSize, setTablePageSize] = useState(25)
   const [severityFilter, setSeverityFilter] = useState('all')
@@ -557,6 +570,18 @@ function AnalysisDetailView({ analysisId }) {
     }
   }
 
+  const handleCancel = async () => {
+    setCancelRequesting(true)
+    const result = await dispatch(cancelAnalysis(analysisId))
+    setCancelRequesting(false)
+    setConfirmCancelOpen(false)
+    if (cancelAnalysis.rejected.match(result) && result.payload?.code !== 'analysis_already_finished') {
+      dispatch(pushToast({ message: result.payload?.detail || 'Failed to cancel the analysis.', variant: 'error' }))
+    } else if (cancelAnalysis.rejected.match(result)) {
+      dispatch(pushToast({ message: 'This analysis had already finished, so it could not be cancelled.', variant: 'info' }))
+    }
+  }
+
   /* ── Loading (nothing cached yet) ── */
   if (!detail && detailStatus === 'pending') {
     return (
@@ -591,6 +616,11 @@ function AnalysisDetailView({ analysisId }) {
   const stage = stageLabel(live?.stage)
   const stepIndex = pipelineStepIndex(liveStatus, live?.stage)
 
+  // `cancel_requested` with a still-running status is the server's "stopping"
+  // state; the request being in flight counts too so the button can't be
+  // double-fired.
+  const cancelling = Boolean(job?.cancel_requested ?? detail.cancel_requested) || cancelRequesting
+
   /* ── Running / queued ── */
   if (isRunning) {
     return (
@@ -598,7 +628,9 @@ function AnalysisDetailView({ analysisId }) {
         <div className="card p-6 flex flex-col items-center text-center">
           <div className="mb-4 w-full flex justify-center"><MediaPreview media={detail.media} /></div>
           <h2 className="text-[15px] font-semibold max-w-full truncate" title={detail.media?.filename}>{detail.media?.filename}</h2>
-          <p className="text-[12.5px] text-text-2 mt-1">{liveStatus === 'queued' || liveStatus === 'pending' ? 'Waiting for a worker…' : `${stage}…`}</p>
+          <p className="text-[12.5px] text-text-2 mt-1">{cancelling
+            ? 'Cancelling…'
+            : liveStatus === 'queued' || liveStatus === 'pending' ? 'Waiting for a worker…' : `${stage}…`}</p>
 
           {connectionLost && (
             <div
@@ -640,10 +672,56 @@ function AnalysisDetailView({ analysisId }) {
             <PipelineSteps current={stepIndex} />
           </div>
 
-          <p className="text-[11.5px] text-muted mt-6 max-w-[340px]">
+          <button
+            type="button"
+            className="btn btn-ghost mt-6 max-md:min-h-[44px]"
+            disabled={cancelling}
+            onClick={() => setConfirmCancelOpen(true)}
+          >
+            {cancelling ? 'Cancelling…' : 'Cancel analysis'}
+          </button>
+
+          <p className="text-[11.5px] text-muted mt-4 max-w-[340px]">
             This runs in the background. You can leave this page and come back later.
           </p>
         </div>
+
+        <ConfirmDialog
+          open={confirmCancelOpen}
+          title="Cancel this analysis?"
+          description="Progress so far will be discarded."
+          confirmLabel="Cancel analysis"
+          cancelLabel="Keep running"
+          destructive
+          busy={cancelRequesting}
+          busyLabel="Cancelling…"
+          onConfirm={handleCancel}
+          onCancel={() => setConfirmCancelOpen(false)}
+        />
+      </div>
+    )
+  }
+
+  /* ── Cancelled (the user's own choice, so neutral rather than an error) ── */
+  if (liveStatus === 'cancelled') {
+    return (
+      <div className="card p-6 flex flex-col items-center text-center">
+        <div className="w-11 h-11 rounded-full bg-[rgba(148,163,184,0.12)] text-text-2 flex items-center justify-center mb-4">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <line x1="8" y1="12" x2="16" y2="12" />
+          </svg>
+        </div>
+        <h2 className="text-[15px] font-semibold">Analysis cancelled</h2>
+        <p className="text-[12.5px] text-text mt-1.5 max-w-full truncate" title={detail.media?.filename}>
+          {detail.media?.filename || 'Unknown file'}
+          <span className="text-text-2"> · {formatDateTime(job?.ended_at || job?.end_time || detail.end_time || detail.created_at)}</span>
+        </p>
+        <p className="text-[12.5px] text-text-2 mt-1.5 max-w-[420px]">Nothing was saved from this run. You can run it again at any time.</p>
+        <button type="button" className="btn btn-pri mt-5" disabled={rerunning} onClick={handleRunAgain}>
+          {rerunning && <Spinner size={14} />}
+          {rerunning ? 'Starting…' : 'Run again'}
+        </button>
       </div>
     )
   }
@@ -691,6 +769,11 @@ function AnalysisDetailView({ analysisId }) {
   // Stills have no timeline: a "0.0s" timestamp would be meaningless.
   const isImage = detail.media?.media_type === 'image'
   const sampleRateText = fmtSampleRate(detail.settings_snapshot?.frame_sample_rate)
+  // Media metadata is nullable everywhere (older rows, unreadable frame rate).
+  const mediaWidth = positiveInt(detail.media?.width)
+  const mediaHeight = positiveInt(detail.media?.height)
+  const mediaResolution = mediaWidth && mediaHeight ? `${mediaWidth} × ${mediaHeight}` : null
+  const mediaLength = isImage ? null : positiveNumber(detail.media?.duration_seconds)
 
   const filteredVehicles = severityFilter === 'all'
     ? vehicles
@@ -707,7 +790,10 @@ function AnalysisDetailView({ analysisId }) {
         <div className="card-head flex-wrap gap-3">
           <div className="min-w-0 max-w-full">
             <h2 className="truncate text-[13.5px] font-semibold" title={detail.media?.filename}>{detail.media?.filename}</h2>
-            <div className="sub">Analyzed {formatDateTime(detail.end_time || detail.created_at)}</div>
+            <div className="sub">
+              Analyzed {formatDateTime(detail.end_time || detail.created_at)}
+              {mediaResolution && <span> · {mediaResolution}</span>}
+            </div>
           </div>
           <div className="flex gap-2 shrink-0 whitespace-nowrap">
             {detail.report?.report_id ? (
@@ -750,7 +836,7 @@ function AnalysisDetailView({ analysisId }) {
       </div>
 
       {/* Stat row */}
-      <div className={`grid grid-cols-2 sm:grid-cols-3 gap-4 ${isImage ? 'xl:grid-cols-4' : 'xl:grid-cols-6'}`}>
+      <div className={`grid grid-cols-2 sm:grid-cols-3 gap-4 ${isImage ? 'xl:grid-cols-4' : mediaLength !== null ? 'xl:grid-cols-7' : 'xl:grid-cols-6'}`}>
         <div className="card py-4 px-[18px]">
           <div className="flex items-center gap-1.5 text-[12px] text-text-2">
             <span>{VEHICLE_DETECTIONS_LABEL}</span>
@@ -772,6 +858,7 @@ function AnalysisDetailView({ analysisId }) {
             ? []
             : [
                 ['Frames processed', finiteOr(detail.frames_processed, '—')],
+                ...(mediaLength !== null ? [['Video length', fmtSeconds(mediaLength)]] : []),
                 ['Processing time', fmtFixed(detail.duration_seconds, 1, 's')],
               ]),
         ].map(([label, value]) => (
@@ -900,7 +987,9 @@ export default function AnalysisPage() {
     ? 'Detection results for this analysis.'
     : detailStatus === 'failed'
       ? 'This analysis did not finish.'
-      : 'Live progress for this analysis.'
+      : detailStatus === 'cancelled'
+        ? 'This analysis was cancelled.'
+        : 'Live progress for this analysis.'
 
   return (
     <div className="flex flex-col">

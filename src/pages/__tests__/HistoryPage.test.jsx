@@ -312,6 +312,25 @@ describe('HistoryPage', () => {
     expect(failedRow).not.toHaveTextContent('Unknown')
   })
 
+  it('cancelled rows show the Cancelled pill and dashes, and the filter offers Cancelled', async () => {
+    api.apiGet.mockResolvedValue({
+      count: 1, page: 1, pages: 1, page_size: 10,
+      results: [
+        { ...paginatedRow, analysis_id: 'x1', status: 'cancelled', total_vehicles: 0, total_smoke: 0, avg_confidence: 0, overall_severity: null, media: { ...paginatedRow.media, filename: 'stopped.mp4' } },
+      ],
+    })
+    renderHistoryPage('/history?status=cancelled')
+    await screen.findByText('stopped.mp4')
+
+    expect(api.apiGet.mock.calls[0][0]).toContain('status=cancelled')
+    expect(screen.getByRole('combobox', { name: /filter by status/i })).toHaveTextContent('Cancelled')
+    const row = screen.getByText('stopped.mp4').closest('tr')
+    expect(row).toHaveTextContent('Cancelled')
+    expect(row).not.toHaveTextContent('0.00')
+    expect(row).not.toHaveTextContent('Unknown')
+    expect(row).not.toHaveTextContent('None')
+  })
+
   it('sends severity=none from the URL and offers a None option', async () => {
     api.apiGet.mockResolvedValue({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
     renderHistoryPage('/history?severity=none')

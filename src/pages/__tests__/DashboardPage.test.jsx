@@ -155,6 +155,30 @@ describe('DashboardPage', () => {
     expect(within(runningRow).getAllByText('—').length).toBe(3)
   })
 
+  it('shows cancelled recent rows with the Cancelled pill and dashes', async () => {
+    const m = (f) => ({ media_id: f, filename: f, media_type: 'image', url: '/x' })
+    api.apiGet.mockResolvedValue(baseStats({
+      recent_analyses: [
+        { analysis_id: 'c', media: m('stopped.jpg'), status: 'cancelled', total_vehicles: 0, avg_confidence: 0, overall_severity: null },
+      ],
+    }))
+    renderDashboard()
+
+    const table = await screen.findByRole('table')
+    expect(within(table).getByText('Cancelled')).toBeInTheDocument()
+    const row = within(table).getByText('stopped.jpg').closest('tr')
+    expect(row).not.toHaveTextContent('0.00')
+    expect(within(row).getAllByText('—').length).toBe(3)
+  })
+
+  it('labels a stopping queue item "Cancelling" and keeps polling it', async () => {
+    api.apiGet.mockResolvedValue(baseStats({
+      processing_queue: [{ job_id: 'j1', analysis_id: 'a9', status: 'running', stage: 'cancelling', progress: 30, media: { filename: 'x.mp4' } }],
+    }))
+    renderDashboard()
+    expect(await screen.findByText('Cancelling')).toBeInTheDocument()
+  })
+
   it('renders a healthy multi-day series as the normal trend chart, with no sparse-history notice', async () => {
     api.apiGet.mockResolvedValue(baseStats({
       detections_over_time: Array.from({ length: 10 }, (_, i) => day(String(10 + i).padStart(2, '0'), i + 1)),

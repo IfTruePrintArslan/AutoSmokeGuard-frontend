@@ -79,3 +79,16 @@ describe('ConfirmDialog focus management (D15)', () => {
     expect(document.activeElement).toBe(dialog)
   })
 })
+
+describe('ConfirmDialog busy label', () => {
+  it('defaults to Working… and honours busyLabel', () => {
+    const { rerender } = render(
+      <ConfirmDialog open title="t" confirmLabel="Go" busy onConfirm={() => {}} onCancel={() => {}} />
+    )
+    expect(screen.getByRole('button', { name: 'Working…' })).toBeDisabled()
+    rerender(
+      <ConfirmDialog open title="t" confirmLabel="Go" busy busyLabel="Cancelling…" onConfirm={() => {}} onCancel={() => {}} />
+    )
+    expect(screen.getByRole('button', { name: 'Cancelling…' })).toBeDisabled()
+  })
+})

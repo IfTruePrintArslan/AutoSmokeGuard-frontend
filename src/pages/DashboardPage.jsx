@@ -20,7 +20,8 @@ import SeverityDistribution from '../components/SeverityDistribution'
 import UploadQueue from '../components/UploadQueue'
 import SeverityBadge from '../components/ui/SeverityBadge'
 import StatusBadge from '../components/ui/StatusBadge'
-import { isFinished } from '../lib/analysisStatus'
+import { isFinished, stageLabel } from '../lib/analysisStatus'
+import { TERMINAL_STATUSES as SLICE_TERMINAL_STATUSES } from '../features/analysis/analysisSlice'
 import Skeleton from '../components/ui/Skeleton'
 import ErrorState from '../components/ui/ErrorState'
 import EmptyState from '../components/ui/EmptyState'
@@ -36,7 +37,7 @@ import { niceAxis } from '../lib/dashboardTrend'
 import { friendlyLoadError } from '../lib/loadError'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
 
-const TERMINAL_STATUSES = new Set(['done', 'failed'])
+const TERMINAL_STATUSES = new Set(SLICE_TERMINAL_STATUSES)
 const ACTIVE_POLL_MS = 5000
 const IDLE_POLL_MS = 30000
 const CHART_INITIAL_DIMENSION = { width: 600, height: 300 }
@@ -504,7 +505,7 @@ export default function DashboardPage() {
                         <div className="h-1.5 rounded-[99px] bg-[rgba(148,163,184,0.12)] mt-2 mb-1.5 overflow-hidden">
                           <i className="block h-full rounded-[99px] bg-[#e5e5e5]" style={{ width: `${item.progress ?? 0}%` }}></i>
                         </div>
-                        <div className="text-[11.5px] text-muted">{item.stage || (waiting ? 'Waiting for worker' : item.status)}</div>
+                        <div className="text-[11.5px] text-muted">{item.stage ? stageLabel(item.stage, item.stage) : (waiting ? 'Waiting for worker' : item.status)}</div>
                       </Link>
                     )
                   })

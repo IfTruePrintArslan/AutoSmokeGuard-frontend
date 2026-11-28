@@ -1,10 +1,10 @@
 import { createSlice, createAsyncThunk, createSelector } from '@reduxjs/toolkit'
 import { apiGet, apiPost, apiDelete, ApiError } from '../../lib/api'
 
-// Status vocabulary: 'pending' | 'queued' | 'running' | 'done' | 'failed'
-// (API_CONTRACT.md). Only the last two are terminal. Exported so every
+// Status vocabulary: 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+// (API_CONTRACT.md). Only the last three are terminal. Exported so every
 // consumer shares one definition instead of re-declaring the set per file.
-export const TERMINAL_STATUSES = Object.freeze(['done', 'failed'])
+export const TERMINAL_STATUSES = Object.freeze(['done', 'failed', 'cancelled'])
 const TERMINAL = new Set(TERMINAL_STATUSES)
 
 export function isTerminalStatus(status) {
@@ -62,6 +62,8 @@ function extractRejection(err) {
       errors: err.fieldErrors,
       // 409 analysis_in_progress names the run already in flight.
       analysis_id: err.body?.analysis_id ?? null,
+      // 409 analysis_already_finished names the status the run ended in.
+      run_status: err.body?.status ?? null,
     }
   }
   return { status: 0, detail: err?.message || 'Something went wrong.', code: null, errors: {} }
@@ -239,6 +241,26 @@ export const deleteAnalysis = createAsyncThunk(
   }
 )
 
+// Asks the server to stop an unfinished run. The answer is a StatusObj (the
+// next poll's answer), so the reducer stores it as-is. If the run finished
+// first (409 analysis_already_finished) the caller gets the rejection and the
+// thunk re-reads the real status so the view settles on done/failed.
+export const cancelAnalysis = createAsyncThunk(
+  'analysis/cancelAnalysis',
+  async (analysis_id, { rejectWithValue, dispatch }) => {
+    try {
+      return await apiPost(`/api/analysis/${analysis_id}/cancel`, {})
+    } catch (err) {
+      const rejection = extractRejection(err)
+      if (rejection.code === 'analysis_already_finished') {
+        dispatch(pollStatus(analysis_id))
+        dispatch(fetchAnalysis(analysis_id))
+      }
+      return rejectWithValue({ analysis_id, ...rejection })
+    }
+  }
+)
+
 const analysisSlice = createSlice({
   name: 'analysis',
   initialState,
@@ -327,6 +349,21 @@ const analysisSlice = createSlice({
         // Opportunistic GC of everything that already finished. The job just
         // polled is exempt so its own terminal transition stays observable
         // to the view that is watching it.
+        pruneTerminal(state, String(job_id))
+        if (state.current?.job_id === job_id) {
+          state.current = action.payload
+        }
+      })
+      // cancelAnalysis: the response is a StatusObj, same as a poll.
+      .addCase(cancelAnalysis.fulfilled, (state, action) => {
+        const job_id = action.payload?.job_id ?? action.payload?.analysis_id ?? action.meta.arg
+        if (job_id === undefined || job_id === null) return
+        const prevFilename = state.polling[job_id]?.filename
+        state.polling[job_id] =
+          prevFilename && !action.payload.filename
+            ? { ...action.payload, filename: prevFilename }
+            : action.payload
+        delete state.pollErrors[job_id]
         pruneTerminal(state, String(job_id))
         if (state.current?.job_id === job_id) {
           state.current = action.payload
