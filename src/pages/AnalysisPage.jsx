@@ -235,7 +235,7 @@ function AnalysisIndexView() {
           {inFlight.length > 0 && (
             <div className="card">
               <div className="card-head">
-                <h3>In progress</h3>
+                <h2 className="text-[13.5px] font-semibold">In progress</h2>
                 <span className="sev" style={{ background: 'var(--accent-glow)', color: 'var(--accent)' }}>
                   <i style={{ background: 'var(--accent)' }} />
                   {inFlight.length} active
@@ -269,7 +269,7 @@ function AnalysisIndexView() {
           {items.length > 0 && (
             <div className="card overflow-hidden">
               <div className="card-head">
-                <h3>Recent analyses</h3>
+                <h2 className="text-[13.5px] font-semibold">Recent analyses</h2>
               </div>
               <div className="overflow-x-auto scroll-x-affordance" tabIndex={0} role="region" aria-label="Recent analyses table, scrollable">
                 <table>
@@ -287,7 +287,7 @@ function AnalysisIndexView() {
                       <th>Confidence</th>
                       <th>Severity</th>
                       <th>Status</th>
-                      <th></th>
+                      <th><span className="sr-only">Actions</span></th>
                     </tr>
                     {items.map((row) => (
                       <tr key={row.analysis_id}>
@@ -628,7 +628,7 @@ function AnalysisDetailView({ analysisId }) {
       <div className="card overflow-hidden">
         <div className="card-head flex-wrap gap-3">
           <div className="min-w-0 max-w-full">
-            <h3 className="truncate" title={detail.media?.filename}>{detail.media?.filename}</h3>
+            <h2 className="truncate text-[13.5px] font-semibold" title={detail.media?.filename}>{detail.media?.filename}</h2>
             <div className="sub">Analyzed {fmtDate(detail.end_time || detail.created_at)}</div>
           </div>
           <div className="flex gap-2 shrink-0 whitespace-nowrap">
@@ -707,7 +707,7 @@ function AnalysisDetailView({ analysisId }) {
         {/* Detections table */}
         <div className="card overflow-hidden">
           <div className="card-head">
-            <h3>Detections</h3>
+            <h2 className="text-[13.5px] font-semibold">Detections</h2>
             <span className="sub">{vehicles.length} {VEHICLE_DETECTIONS_LABEL.toLowerCase().replace(/s$/, vehicles.length === 1 ? '' : 's')}</span>
           </div>
           <div className="overflow-x-auto scroll-x-affordance" tabIndex={0} role="region" aria-label="Detections table, scrollable">

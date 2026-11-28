@@ -126,7 +126,7 @@ export default function ReportsPage() {
                   <th>Pages</th>
                   <th>Size</th>
                   <th>Severity</th>
-                  <th></th>
+                  <th><span className="sr-only">Actions</span></th>
                 </tr>
                 {items.map((report) => (
                   <tr key={report.report_id}>

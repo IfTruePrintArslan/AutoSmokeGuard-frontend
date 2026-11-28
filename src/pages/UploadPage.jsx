@@ -338,7 +338,7 @@ export default function UploadPage() {
               <div className="w-[58px] h-[58px] rounded-[16px] bg-accent-glow text-accent flex items-center justify-center mb-[18px] shadow-[0_0_0_8px_rgba(255,255,255,0.05)]">
                 <IconUpload />
               </div>
-              <h3 className="text-[16.5px] font-[620]">Drag &amp; drop traffic footage</h3>
+              <h2 className="text-[16.5px] font-[620]">Drag &amp; drop traffic footage</h2>
               <p className="text-[13px] text-text-2 mt-[7px]">
                 or{' '}
                 <button
@@ -369,7 +369,7 @@ export default function UploadPage() {
         <div className="flex flex-col min-h-0">
         <div className="card">
           <div className="card-head">
-            <h3>Analysis settings</h3>
+            <h2 className="text-[13.5px] font-semibold">Analysis settings</h2>
             <div className="flex items-center gap-2 text-[11px] text-muted">
               <span data-testid="settings-mode">{isCustom ? 'Custom' : 'Using system defaults'}</span>
               {isCustom && (
