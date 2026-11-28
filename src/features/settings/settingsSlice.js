@@ -2,10 +2,14 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
 import { apiGet, apiPatch, ApiError } from '../../lib/api'
 import { RULES } from '../../lib/settingsRules'
 
+export const SAVE_FAILED_MESSAGE = "Couldn't save settings. Please try again."
+
 const initialState = {
   data: null, // SettingsObj
   status: 'idle',
   error: null,
+  // Raw server text behind a friendly save-failure message (details disclosure).
+  errorDetail: null,
   fieldErrors: {},
   saveStatus: 'idle',
   // Server's current SettingsObj after a 409 settings_conflict, else null.
@@ -36,12 +40,13 @@ function extractRejection(err) {
   if (err instanceof ApiError) {
     return {
       detail: err.detail,
+      status: err.status,
       code: err.code,
       errors: err.fieldErrors,
       current: err.code === 'settings_conflict' ? err.body?.current ?? null : null,
     }
   }
-  return { detail: err?.message || 'Something went wrong.', code: null, errors: {} }
+  return { detail: err?.message || 'Something went wrong.', status: 0, code: null, errors: {} }
 }
 
 export const fetchSettings = createAsyncThunk(
@@ -106,6 +111,7 @@ const settingsSlice = createSlice({
       .addCase(saveSettings.pending, (state) => {
         state.saveStatus = 'pending'
         state.error = null
+        state.errorDetail = null
         state.fieldErrors = {}
         state.conflict = null
       })
@@ -121,8 +127,19 @@ const settingsSlice = createSlice({
           state.fieldErrors = {}
           return
         }
-        state.error = action.payload?.detail || 'Failed to save settings.'
-        state.fieldErrors = action.payload?.errors || {}
+        const fieldErrors = action.payload?.errors || {}
+        const status = action.payload?.status
+        const detail = action.payload?.detail
+        state.fieldErrors = fieldErrors
+        // Network failures (status 0 / missing) and 5xx get friendly wording;
+        // the raw server text is kept only for a details disclosure.
+        if (!status || status >= 500) {
+          state.error = SAVE_FAILED_MESSAGE
+          state.errorDetail = detail && detail !== SAVE_FAILED_MESSAGE ? detail : null
+        } else {
+          state.error = detail || SAVE_FAILED_MESSAGE
+          state.errorDetail = null
+        }
       })
   },
 })

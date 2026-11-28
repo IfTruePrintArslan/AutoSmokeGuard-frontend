@@ -2,10 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, RouterProvider, createMemoryRouter, Link } from 'react-router-dom'
 import SettingsPage from '../SettingsPage'
 import authReducer from '../../features/auth/authSlice'
 import settingsReducer from '../../features/settings/settingsSlice'
+import uiReducer from '../../features/ui/uiSlice'
 import * as api from '../../lib/api'
 
 vi.mock('../../lib/api', async () => {
@@ -35,7 +36,7 @@ const settingsPayload = {
 
 function renderSettingsPage(role) {
   const store = configureStore({
-    reducer: { auth: authReducer, settings: settingsReducer },
+    reducer: { auth: authReducer, settings: settingsReducer, ui: uiReducer },
     preloadedState: {
       auth: {
         user: {
@@ -74,7 +75,7 @@ describe('SettingsPage', () => {
 
     renderSettingsPage('user')
 
-    expect(await screen.findByText(/administrator access required/i)).toBeInTheDocument()
+    expect(await screen.findByText('Only administrators can change system settings.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /save changes/i })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Max upload size')).toBeDisabled()
     expect(screen.getByLabelText('Frame sample rate')).toBeDisabled()
@@ -282,7 +283,7 @@ describe('SettingsPage', () => {
       await adminPage()
       // Only the number fields are directly settable; use frame rate + severity via sliders is
       // fiddly, so drive the store through the slider's keyboard handler instead.
-      const low = screen.getByRole('slider', { name: 'Severity — low max' })
+      const low = screen.getByRole('slider', { name: 'Severity: low max' })
       low.focus()
       for (let i = 0; i < 40; i += 1) fireEvent.keyDown(low, { key: 'ArrowRight' })
 
@@ -344,6 +345,156 @@ describe('SettingsPage', () => {
       })
       await waitFor(() => expect(screen.queryByTestId('settings-conflict')).not.toBeInTheDocument())
       expect(screen.getByLabelText('Max upload size')).toHaveValue(100)
+    })
+  })
+
+  // ── UX-35 / UX-36 / UX-37 ───────────────────────────────────────────────
+
+  function renderRouted(role = 'admin') {
+    const store = configureStore({
+      reducer: { auth: authReducer, settings: settingsReducer, ui: uiReducer },
+      preloadedState: {
+        auth: {
+          user: { user_id: 1, email: 'a@b.com', full_name: 'A B', role, created_at: '2025-01-01T00:00:00Z' },
+          access: 'a', refresh: 'r', status: 'idle', error: null, fieldErrors: {}, bootstrapped: true,
+        },
+      },
+    })
+    const router = createMemoryRouter(
+      [
+        { path: '/settings', element: <><Link to="/history">Go history</Link><SettingsPage /></> },
+        { path: '/history', element: <p>History page</p> },
+      ],
+      { initialEntries: ['/settings'] },
+    )
+    render(<Provider store={store}><RouterProvider router={router} /></Provider>)
+    return { store, router }
+  }
+
+  describe('unsaved changes guard (UX-35)', () => {
+    it('confirms before leaving with unsaved edits; Keep editing stays and keeps the edit', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      renderRouted()
+      fireEvent.change(await screen.findByLabelText('Max upload size'), { target: { value: '600' } })
+
+      fireEvent.click(screen.getByRole('link', { name: 'Go history' }))
+      expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      expect(screen.queryByText('History page')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Max upload size')).toHaveValue(600)
+    })
+
+    it('Discard changes proceeds with the navigation', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      renderRouted()
+      fireEvent.change(await screen.findByLabelText('Max upload size'), { target: { value: '600' } })
+      fireEvent.click(screen.getByRole('link', { name: 'Go history' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard changes' }))
+      expect(await screen.findByText('History page')).toBeInTheDocument()
+    })
+
+    it('does not prompt when the form is clean', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      renderRouted()
+      await screen.findByLabelText('Max upload size')
+      fireEvent.click(screen.getByRole('link', { name: 'Go history' }))
+      expect(await screen.findByText('History page')).toBeInTheDocument()
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+
+    it('does not prompt after a successful save', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      api.apiPatch.mockResolvedValueOnce({ ...settingsPayload, max_upload_mb: 600 })
+      renderRouted()
+      fireEvent.change(await screen.findByLabelText('Max upload size'), { target: { value: '600' } })
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+      await waitFor(() => expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled())
+      fireEvent.click(screen.getByRole('link', { name: 'Go history' }))
+      expect(await screen.findByText('History page')).toBeInTheDocument()
+    })
+
+    it('registers a beforeunload guard only while dirty', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      renderRouted()
+      const input = await screen.findByLabelText('Max upload size')
+      const clean = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(clean)
+      expect(clean.defaultPrevented).toBe(false)
+
+      fireEvent.change(input, { target: { value: '600' } })
+      const dirtyEv = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(dirtyEv)
+      expect(dirtyEv.defaultPrevented).toBe(true)
+    })
+  })
+
+  describe('read-only view (UX-36)', () => {
+    it('shows the note, disables sliders visibly and hides the runtime panel from non-admins', async () => {
+      api.apiGet.mockResolvedValueOnce({
+        ...settingsPayload,
+        runtime: { device: 'mps', segmenter_mode: 'unet', model_metrics: { dice: 0.9, iou: 0.8, pixel_accuracy: 0.99 } },
+      })
+      renderSettingsPage('user')
+      expect(await screen.findByText('Only administrators can change system settings.')).toBeInTheDocument()
+      const slider = screen.getByRole('slider', { name: 'Confidence threshold' })
+      expect(slider).toHaveAttribute('aria-disabled', 'true')
+      expect(slider.closest('[data-disabled]')).not.toBeNull()
+      expect(screen.queryByText('Runtime')).not.toBeInTheDocument()
+      expect(screen.queryByText('Dice')).not.toBeInTheDocument()
+    })
+
+    it('still shows the runtime panel to admins', async () => {
+      api.apiGet.mockResolvedValueOnce({ ...settingsPayload, runtime: { device: 'cpu', model_metrics: null } })
+      renderSettingsPage('admin')
+      expect(await screen.findByText('Runtime')).toBeInTheDocument()
+    })
+
+    it('labels use no em dashes', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      renderSettingsPage('admin')
+      expect(await screen.findByRole('slider', { name: 'Severity: low max' })).toBeInTheDocument()
+      expect(screen.getByRole('slider', { name: 'Severity: moderate max' })).toBeInTheDocument()
+    })
+  })
+
+  describe('error presentation (UX-37)', () => {
+    it('renders slider-pair errors in a row spanning both columns and links them to the slider', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      renderSettingsPage('admin')
+      const low = await screen.findByRole('slider', { name: 'Severity: low max' })
+      low.focus()
+      for (let i = 0; i < 40; i += 1) fireEvent.keyDown(low, { key: 'ArrowRight' })
+      const err = screen.getByText(/less than the moderate threshold/i)
+      expect(err.className).toMatch(/sm:col-span-2/)
+      expect(low).toHaveAttribute('aria-describedby', expect.stringContaining(err.id))
+    })
+
+    it('a 500 on save shows a friendly message inline and in a toast, raw text only in details', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      api.apiPatch.mockRejectedValueOnce(new api.ApiError({ status: 500, detail: 'DB locked' }))
+      const { store } = renderSettingsPage('admin')
+      fireEvent.change(await screen.findByLabelText('Max upload size'), { target: { value: '600' } })
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent("Couldn't save settings. Please try again.")
+      expect(alert.querySelector('details')).not.toBeNull()
+      expect(alert.querySelector('details')).toHaveTextContent('DB locked')
+      await waitFor(() => {
+        const toasts = store.getState().ui.toasts
+        expect(toasts.some((t) => t.variant === 'error' && /Couldn't save settings/.test(t.message))).toBe(true)
+      })
+    })
+
+    it('a network failure gets the same friendly wording', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      api.apiPatch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      renderSettingsPage('admin')
+      fireEvent.change(await screen.findByLabelText('Max upload size'), { target: { value: '600' } })
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save settings. Please try again.")
     })
   })
 })
