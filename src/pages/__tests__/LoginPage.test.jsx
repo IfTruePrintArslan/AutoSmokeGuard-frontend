@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -127,9 +127,9 @@ describe('LoginPage', () => {
     expect(screen.queryByRole('button', { name: /google/i })).not.toBeInTheDocument()
   })
 
-  it('autofocuses the email field', () => {
+  it('autofocuses the email field', async () => {
     renderLoginPage()
-    expect(screen.getByLabelText('Email')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus())
   })
 
   it('clears the stale server error when the user edits a field', async () => {
@@ -214,11 +214,11 @@ describe('LoginPage', () => {
     const user = userEvent.setup()
     renderLoginPage()
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
-    expect(screen.getByLabelText('Email')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus())
 
     await user.type(screen.getByLabelText('Email'), 'a@b.co')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
-    expect(screen.getByLabelText('Password')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Password')).toHaveFocus())
   })
 
   it('moves focus to the error summary on a server error and maps 5xx to friendly copy (UX-3, UX-8)', async () => {
@@ -230,7 +230,7 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Something went wrong on our side. Please try again.')
-    expect(alert).toHaveFocus()
+    await waitFor(() => expect(alert).toHaveFocus())
   })
 
   it('maps a network failure to friendly copy (UX-8)', async () => {
@@ -253,7 +253,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Password'), 'wrongpass1')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
     await screen.findByText(/incorrect password/i)
-    expect(screen.getByLabelText('Password')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Password')).toHaveFocus())
   })
 
   it('has neutral placeholders and no dotted password placeholder (UX-6)', () => {
@@ -273,7 +273,7 @@ describe('LoginPage', () => {
     expect(field).toHaveAttribute('type', 'text')
     expect(field).toHaveValue('secret123')
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    expect(field).toHaveFocus()
+    await waitFor(() => expect(field).toHaveFocus())
     await user.click(toggle)
     expect(field).toHaveAttribute('type', 'password')
   })

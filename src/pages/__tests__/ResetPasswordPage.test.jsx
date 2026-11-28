@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -65,7 +65,7 @@ describe('ResetPasswordPage', () => {
       renderResetPasswordPage()
 
       const heading = await screen.findByRole('heading', { name: /invalid or has expired/i })
-      expect(heading).toHaveFocus()
+      await waitFor(() => expect(heading).toHaveFocus())
       expect(screen.queryByLabelText('New password')).not.toBeInTheDocument()
       expect(screen.getByRole('link', { name: /request a new link/i })).toHaveAttribute('href', '/forgot-password')
     })
@@ -102,7 +102,8 @@ describe('ResetPasswordPage', () => {
       renderResetPasswordPage()
       await fillAndSubmit(user)
 
-      expect(await screen.findByRole('heading', { name: /invalid or has expired/i })).toHaveFocus()
+      const heading = await screen.findByRole('heading', { name: /invalid or has expired/i })
+      await waitFor(() => expect(heading).toHaveFocus())
       expect(screen.queryByLabelText('New password')).not.toBeInTheDocument()
       expect(screen.getByRole('link', { name: /request a new link/i })).toHaveAttribute('href', '/forgot-password')
     })
@@ -128,7 +129,7 @@ describe('ResetPasswordPage', () => {
     await user.type(await screen.findByLabelText('New password'), 'Passw0rd123')
     await user.type(screen.getByLabelText('Confirm new password'), 'Different123')
     await user.click(screen.getByRole('button', { name: /^reset password$/i }))
-    expect(screen.getByLabelText('Confirm new password')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Confirm new password')).toHaveFocus())
   })
 
   it('moves focus to the error summary on a server error and shows friendly copy (UX-3, UX-8)', async () => {
@@ -140,14 +141,15 @@ describe('ResetPasswordPage', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Something went wrong on our side. Please try again.')
     expect(alert).not.toHaveTextContent(/boom/)
-    expect(alert).toHaveFocus()
+    await waitFor(() => expect(alert).toHaveFocus())
   })
 
   it('autofocuses the new-password field and clears a stale server error on edit', async () => {
     mockApi({ confirm: async () => { throw new api.ApiError({ status: 500, detail: 'boom' }) } })
     const user = userEvent.setup()
     renderResetPasswordPage()
-    expect(await screen.findByLabelText('New password')).toHaveFocus()
+    const field = await screen.findByLabelText('New password')
+    await waitFor(() => expect(field).toHaveFocus())
     await fillAndSubmit(user)
     expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument()
     await user.type(screen.getByLabelText('New password'), 'x')
