@@ -1,32 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { matchPath, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 import { openMobileNav } from '../../features/ui/uiSlice'
 import { apiGet } from '../../lib/api'
 import SeverityBadge from '../ui/SeverityBadge'
 import Spinner from '../ui/Spinner'
+import { pageLabelFor } from '../../lib/pageLabels'
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap'
-
-const PAGE_LABELS = {
-  '/dashboard': 'Dashboard',
-  '/upload': 'Upload',
-  '/analysis': 'Live Analysis',
-  '/reports': 'Reports',
-  '/history': 'History',
-  '/settings': 'Settings',
-  '/analysis/:analysisId': 'Analysis details',
-}
-
-// Resolves the breadcrumb label by matching the pathname against each
-// route pattern (so dynamic routes such as /analysis/:analysisId resolve).
-// Unknown paths keep the previous 'Dashboard' fallback.
-function pageLabelFor(pathname) {
-  for (const pattern of Object.keys(PAGE_LABELS)) {
-    if (matchPath({ path: pattern, end: true }, pathname)) return PAGE_LABELS[pattern]
-  }
-  return 'Dashboard'
-}
 
 /* ── Command palette — ⌘K / Ctrl+K, searches /api/history?search= ──
    Mounted by the parent only while open, so its local state (query,
@@ -179,7 +160,7 @@ export default function Topbar() {
   }, [])
 
   return (
-    <div
+    <header
       className="flex items-center gap-[14px] flex-shrink-0 px-4 sm:px-5 min-[769px]:px-7"
       style={{
         height: '64px',
@@ -204,7 +185,9 @@ export default function Topbar() {
       {/* Breadcrumb */}
       <div className="text-[12.5px] text-[#a3a3a3] truncate">
         <span className="hidden sm:inline">Workspace / </span>
-        <b className="text-[#ededed] font-semibold">{label}</b>
+        <h1 className="inline text-[12.5px] font-normal">
+          <b className="text-[#ededed] font-semibold">{label}</b>
+        </h1>
       </div>
 
       {/* Search — full box on lg+, icon-only button below lg.
@@ -212,8 +195,7 @@ export default function Topbar() {
       <button
         type="button"
         onClick={() => setPaletteOpen(true)}
-        aria-label="Open search"
-        className="hidden min-[769px]:flex items-center gap-[9px] text-[#6f6f6f] text-[13px] ml-auto cursor-pointer"
+        className="hidden min-[769px]:flex items-center gap-[9px] text-muted text-[13px] ml-auto cursor-pointer"
         style={{
           width: '280px',
           height: '36px',
@@ -230,7 +212,8 @@ export default function Topbar() {
         </svg>
         <span className="flex-1 truncate text-left">Search analyses by filename…</span>
         <kbd
-          className="text-[10.5px] text-[#6f6f6f] px-[6px] py-[2px] rounded-[5px]"
+          aria-hidden="true"
+          className="text-[10.5px] text-muted px-[6px] py-[2px] rounded-[5px]"
           style={{
             marginLeft: 'auto',
             border: '1px solid var(--color-line-2)',
@@ -247,7 +230,7 @@ export default function Topbar() {
         type="button"
         onClick={() => setPaletteOpen(true)}
         aria-label="Search"
-        className="min-[769px]:hidden flex items-center justify-center w-9 h-9 flex-shrink-0 rounded-[9px] border border-line-2 bg-[#121212] text-[#6f6f6f] ml-auto"
+        className="min-[769px]:hidden flex items-center justify-center w-9 h-9 flex-shrink-0 rounded-[9px] border border-line-2 bg-[#121212] text-muted ml-auto"
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
           <circle cx="11" cy="11" r="7" />
@@ -259,6 +242,7 @@ export default function Topbar() {
       <button
         type="button"
         onClick={() => navigate('/upload')}
+        aria-label="New analysis"
         className="inline-flex items-center gap-[8px] font-semibold text-[13px] cursor-pointer"
         style={{
           height: '36px',
@@ -279,6 +263,6 @@ export default function Topbar() {
       </button>
 
       {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
-    </div>
+    </header>
   )
 }
