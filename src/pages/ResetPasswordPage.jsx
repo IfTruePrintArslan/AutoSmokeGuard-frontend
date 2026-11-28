@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { confirmPasswordReset } from '../features/auth/authSlice'
@@ -18,6 +18,9 @@ export default function ResetPasswordPage() {
   const token = searchParams.get('token') || ''
   const status = useSelector((state) => state.auth.status)
 
+  // Fields the user has edited; untouched fields are only validated on submit so
+  // blurring an empty autofocused field (e.g. by clicking a link) shows no error.
+  const dirty = useRef({})
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [inlineError, setInlineError] = useState('')
@@ -87,8 +90,8 @@ export default function ResetPasswordPage() {
               className={inputCls(!!errors.password)}
               placeholder="••••••••••"
               value={password}
-              onChange={(e) => { setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
-              onBlur={() => setErrors((prev) => ({ ...prev, password: validatePassword(password, true) }))}
+              onChange={(e) => { dirty.current.password = true; setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
+              onBlur={() => dirty.current.password && setErrors((prev) => ({ ...prev, password: validatePassword(password, true) }))}
               autoComplete="new-password"
               aria-invalid={!!errors.password}
               aria-describedby={errors.password ? 'reset-password-error' : undefined}
@@ -104,8 +107,8 @@ export default function ResetPasswordPage() {
               className={inputCls(!!errors.confirm)}
               placeholder="••••••••••"
               value={confirm}
-              onChange={(e) => { setConfirm(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, confirm: '' })) }}
-              onBlur={() => setErrors((prev) => ({ ...prev, confirm: validateConfirm(password, confirm) }))}
+              onChange={(e) => { dirty.current.confirm = true; setConfirm(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, confirm: '' })) }}
+              onBlur={() => dirty.current.confirm && setErrors((prev) => ({ ...prev, confirm: validateConfirm(password, confirm) }))}
               autoComplete="new-password"
               aria-invalid={!!errors.confirm}
               aria-describedby={errors.confirm ? 'reset-confirm-error' : undefined}
