@@ -11,13 +11,16 @@ export const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 const EXPIRED_TOKEN_CODE = 'token_not_valid'
 
 export class ApiError extends Error {
-  constructor({ status = 0, code = null, detail = 'Request failed.', errors = null } = {}) {
+  constructor({ status = 0, code = null, detail = 'Request failed.', errors = null, body = null } = {}) {
     super(detail || 'Request failed.')
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.detail = detail || 'Request failed.'
     this.errors = errors || null
+    // Raw parsed error body, so callers can read extra fields such as the
+    // 409 analysis_in_progress analysis_id.
+    this.body = body
   }
 
   // Flattened { field: firstMessage } map, handy for binding directly to form state.
@@ -146,7 +149,7 @@ export async function request(path, options = {}) {
   if (!res.ok) {
     const data = await parseBody(res)
     const norm = normalizeErrorBody(data)
-    throw new ApiError({ status: res.status, code: norm.code, detail: norm.detail, errors: norm.errors })
+    throw new ApiError({ status: res.status, code: norm.code, detail: norm.detail, errors: norm.errors, body: data })
   }
 
   if (raw) return res
@@ -306,9 +309,33 @@ export function apiUpload(path, file, fields = {}, options = {}) {
 // later task; 40s is the value FileSaver.js settled on after the same bug.
 export const DOWNLOAD_REVOKE_DELAY_MS = 40000
 
-// Authenticated blob download that triggers a browser save dialog.
+// Extracts the filename from a Content-Disposition header value, preferring
+// RFC 5987 `filename*=UTF-8''...` over plain `filename=`. Returns null when
+// absent/unparseable. Exported for tests.
+export function filenameFromContentDisposition(header) {
+  if (!header) return null
+  const star = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header)
+  if (star) {
+    try {
+      const v = decodeURIComponent(star[2].trim().replace(/^"|"$/g, ''))
+      if (v) return v
+    } catch {
+      // fall through to plain filename=
+    }
+  }
+  const plain = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))/i.exec(header)
+  const v = plain ? (plain[1] ?? plain[2] ?? '').replace(/\\(.)/g, '$1').trim() : ''
+  return v || null
+}
+
+// Authenticated blob download that triggers a browser save dialog. The
+// server's Content-Disposition filename wins; `filename` is only the fallback
+// (note: cross-origin the header is only readable if the backend lists it in
+// Access-Control-Expose-Headers).
 export async function apiDownload(path, filename) {
   const res = await request(path, { raw: true })
+  const serverName = filenameFromContentDisposition(res.headers?.get?.('Content-Disposition'))
+  filename = serverName || filename
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)
 
