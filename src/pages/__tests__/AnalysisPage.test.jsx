@@ -527,6 +527,27 @@ describe('AnalysisDetailView layout and counts (B-L7-3/4, B-L3-7)', () => {
   })
 })
 
+describe('AnalysisDetailView failed panel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('names the source file and time of the failed run so several failures are distinguishable', async () => {
+    api.apiGet.mockResolvedValue({
+      ...runningDetail,
+      media: { ...runningDetail.media, filename: 'highway-cam-07.mp4' },
+      status: 'failed',
+      error_message: 'decode error',
+      end_time: '2026-01-02T10:30:00Z',
+    })
+    renderAnalysisDetail('a1')
+    expect(await screen.findByText('Analysis failed')).toBeInTheDocument()
+    expect(screen.getByText('highway-cam-07.mp4')).toBeInTheDocument()
+    expect(screen.getByText(/2026/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run again' })).toBeInTheDocument()
+  })
+})
+
 describe('AnalysisDetailView recoverable connection state (D2)', () => {
   beforeEach(() => {
     vi.clearAllMocks()

@@ -139,6 +139,25 @@ describe('UploadPage', () => {
     expect(document.body.textContent).not.toMatch(/2 GB/)
   })
 
+  it.each([
+    ['yolo11n', 'YOLO11n'],
+    ['yolov8n', 'YOLOv8n'],
+    ['rtdetr-l', 'rtdetr-l'],
+  ])('shows the detector from /api/settings runtime.detector_model (%s -> %s)', async (id, label) => {
+    api.apiGet.mockResolvedValue({
+      allowed_image_formats: ['jpg'], allowed_video_formats: ['mp4'], max_upload_mb: 512,
+      runtime: { detector_model: id },
+    })
+    renderUploadPage()
+    expect(await screen.findByText(label)).toBeInTheDocument()
+  })
+
+  it('falls back to "YOLO11n" when the backend does not expose detector_model', async () => {
+    renderUploadPage()
+    await screen.findByText('Analysis settings')
+    expect(screen.getByText('YOLO11n')).toBeInTheDocument()
+  })
+
   it('does not offer a fake multi-model choice, and drops the two toggles that do nothing (D27)', async () => {
     renderUploadPage()
 
