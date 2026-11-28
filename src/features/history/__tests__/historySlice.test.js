@@ -8,7 +8,7 @@ import reducer, {
   setPage,
   setPageSize,
   hydrate,
-  selectHistoryFallbackPage,
+  historyParamsKey,
 } from '../historySlice'
 import * as api from '../../../lib/api'
 
@@ -143,106 +143,104 @@ describe('historySlice thunks', () => {
   })
 })
 
-/* ───────── D13: deleting the last row on a page must not leave it ──────── */
-describe('historySlice out-of-range pages (D13)', () => {
+/* ───────── B-RB-1: an out-of-range page clamps once, not page by page ──── */
+describe('historySlice out-of-range pages (B-RB-1)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  // 11 rows, page size 10: page 2 holds exactly one row. Deleting it and
-  // refetching ?page=2 makes DRF raise NotFound -> 404.
-  async function loadLastPageThenDeleteIt(store) {
-    api.apiGet.mockResolvedValueOnce({
-      count: 11,
-      page: 2,
-      pages: 2,
-      page_size: 10,
-      results: [{ analysis_id: 'doomed' }],
+  const notFound = () => new api.ApiError({ status: 404, code: 'not_found', detail: 'Invalid page.' })
+  const pageOf = (page, count, size) => ({
+    count,
+    page,
+    pages: Math.max(1, Math.ceil(count / size)),
+    page_size: size,
+    results: Array.from({ length: Math.min(size, Math.max(0, count - (page - 1) * size)) }, (_, i) => ({
+      analysis_id: `p${page}-${i}`,
+    })),
+  })
+  // Fake backend: 404 past the end, otherwise the right page.
+  function mockBackend(count) {
+    api.apiGet.mockImplementation(async (path) => {
+      const q = new URLSearchParams(path.split('?')[1])
+      const page = Number(q.get('page') || 1)
+      const size = Number(q.get('page_size') || 10)
+      if (page > Math.max(1, Math.ceil(count / size))) throw notFound()
+      return pageOf(page, count, size)
     })
-    await store.dispatch(fetchHistory({ page: 2, page_size: 10 }))
-
-    api.apiGet.mockRejectedValueOnce(
-      new api.ApiError({ status: 404, code: 'not_found', detail: 'Invalid page.' })
-    )
-    await store.dispatch(fetchHistory({ page: 2, page_size: 10 }))
   }
 
-  it('clears the stale rows instead of re-rendering the row that was just deleted', async () => {
+  it('page=40 with 32 rows lands on page 4 in at most 2 follow-up requests', async () => {
     const store = createTestStore()
-    await loadLastPageThenDeleteIt(store)
+    mockBackend(32)
+    await store.dispatch(fetchHistory({ page: 40, page_size: 10 }))
 
     const state = store.getState().history
-    // The deleted row must be gone — leaving it rendered under a green
-    // "Analysis deleted." toast, with a View link that 404s, is the bug.
-    expect(state.items).toEqual([])
-    expect(state.status).toBe('rejected')
+    expect(api.apiGet).toHaveBeenCalledTimes(3) // 404 + page 1 + page 4
+    expect(state.page).toBe(4)
+    expect(state.status).toBe('fulfilled')
+    expect(state.items).toHaveLength(2)
+    expect(state.clampedKey).toBe(historyParamsKey({ page: 4, page_size: 10 }))
   })
 
-  it('exposes the page the component should clamp to', async () => {
+  it('an empty dataset settles on page 1 with no extra walk', async () => {
     const store = createTestStore()
-    await loadLastPageThenDeleteIt(store)
+    mockBackend(0)
+    await store.dispatch(fetchHistory({ page: 7, page_size: 10 }))
 
     const state = store.getState().history
-    expect(state.pageOutOfRange).toBe(true)
-    expect(state.pages).toBe(1)
-    expect(selectHistoryFallbackPage(store.getState())).toBe(1)
+    expect(api.apiGet).toHaveBeenCalledTimes(2) // 404 + page 1
+    expect(state.page).toBe(1)
+    expect(state.count).toBe(0)
+    expect(state.status).toBe('fulfilled')
   })
 
-  it('clears the out-of-range flag as soon as the clamped refetch starts', async () => {
+  it('page=9999&page_size=50 settles', async () => {
     const store = createTestStore()
-    await loadLastPageThenDeleteIt(store)
-    expect(store.getState().history.pageOutOfRange).toBe(true)
+    mockBackend(120)
+    await store.dispatch(fetchHistory({ page: 9999, page_size: 50 }))
 
-    store.dispatch(setPage(1))
-    api.apiGet.mockResolvedValueOnce({
-      count: 10,
-      page: 1,
-      pages: 1,
-      page_size: 10,
-      results: Array.from({ length: 10 }, (_, i) => ({ analysis_id: `a${i}` })),
-    })
+    expect(api.apiGet).toHaveBeenCalledTimes(3)
+    expect(store.getState().history.page).toBe(3)
+  })
+
+  it('clears the clamp marker when the next fetch starts', async () => {
+    const store = createTestStore()
+    mockBackend(32)
+    await store.dispatch(fetchHistory({ page: 40, page_size: 10 }))
+    expect(store.getState().history.clampedKey).not.toBeNull()
     await store.dispatch(fetchHistory({ page: 1, page_size: 10 }))
-
-    const state = store.getState().history
-    expect(state.pageOutOfRange).toBe(false)
-    expect(state.items).toHaveLength(10)
-    expect(selectHistoryFallbackPage(store.getState())).toBeNull()
+    expect(store.getState().history.clampedKey).toBeNull()
   })
 
-  it('drops stale rows (B-L4-3) but does not clamp for an ordinary transport failure', async () => {
+  it('surfaces an error if the clamp requests themselves fail', async () => {
     const store = createTestStore()
-    api.apiGet.mockResolvedValueOnce({
-      count: 1,
-      page: 1,
-      pages: 1,
-      page_size: 10,
-      results: [{ analysis_id: 'a1' }],
-    })
-    await store.dispatch(fetchHistory({ page: 1, page_size: 10 }))
+    api.apiGet
+      .mockRejectedValueOnce(notFound())
+      .mockRejectedValueOnce(new api.ApiError({ status: 500, detail: 'boom' }))
+    await store.dispatch(fetchHistory({ page: 5, page_size: 10 }))
+    expect(store.getState().history.status).toBe('rejected')
+    expect(store.getState().history.errorStatus).toBe(500)
+  })
 
+  it('does not try to clamp a 404 on page 1', async () => {
+    const store = createTestStore()
+    api.apiGet.mockRejectedValueOnce(notFound())
+    await store.dispatch(fetchHistory({ page: 1, page_size: 10 }))
+    expect(api.apiGet).toHaveBeenCalledTimes(1)
+    expect(store.getState().history.status).toBe('rejected')
+  })
+
+  it('drops stale rows (B-L4-3) for an ordinary transport failure', async () => {
+    const store = createTestStore()
+    api.apiGet.mockResolvedValueOnce(pageOf(1, 1, 10))
+    await store.dispatch(fetchHistory({ page: 1, page_size: 10 }))
     api.apiGet.mockRejectedValueOnce(
       new api.ApiError({ status: 0, code: 'network_error', detail: 'Network error.' })
     )
     await store.dispatch(fetchHistory({ page: 1, page_size: 10 }))
-
-    // A failed request must not leave the previous rows on screen as if they
-    // were the result of the current controls, and says nothing about page
-    // bounds, so the page is not asked to clamp anywhere.
     expect(store.getState().history.items).toHaveLength(0)
     expect(store.getState().history.status).toBe('rejected')
-    expect(store.getState().history.pageOutOfRange).toBe(false)
-    expect(selectHistoryFallbackPage(store.getState())).toBeNull()
-  })
-
-  it('never asks page 1 to clamp below itself', async () => {
-    const store = createTestStore()
-    api.apiGet.mockRejectedValueOnce(
-      new api.ApiError({ status: 404, code: 'not_found', detail: 'Invalid page.' })
-    )
-    await store.dispatch(fetchHistory({ page: 1, page_size: 10 }))
-
-    expect(store.getState().history.pages).toBe(1)
-    expect(selectHistoryFallbackPage(store.getState())).toBeNull()
   })
 })
 
