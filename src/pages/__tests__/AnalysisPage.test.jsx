@@ -487,3 +487,31 @@ describe('AnalysisDetailView recoverable connection state (D2)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
+
+describe('AnalysisDetailView load failures', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('a 404 shows "Analysis not found" with no Retry button', async () => {
+    api.apiGet.mockRejectedValue(
+      new api.ApiError({ status: 404, code: 'analysis_not_found', detail: 'Analysis not found.' })
+    )
+
+    renderAnalysisDetail('gone')
+
+    expect(await screen.findByText('Analysis not found')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /try again|retry/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /back to history/i })).toHaveAttribute('href', '/history')
+  })
+
+  it('a 500 shows the error state with a Retry button', async () => {
+    api.apiGet.mockRejectedValue(new api.ApiError({ status: 500, code: null, detail: 'Server exploded.' }))
+
+    renderAnalysisDetail('a1')
+
+    expect(await screen.findByText('Server exploded.')).toBeInTheDocument()
+    expect(screen.queryByText('Analysis not found')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+  })
+})
