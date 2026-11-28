@@ -246,9 +246,9 @@ describe('Topbar — accessible names and landmarks (B-L7-11 / B-L7-13)', () => 
     expect(btn).not.toHaveAttribute('aria-label')
   })
 
-  it('renders the page label as the h1 inside a banner landmark', () => {
+  it('renders the page label as plain text (the page owns the single h1) inside a banner landmark', () => {
     renderTopbar('/history')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('History')
-    expect(screen.getByRole('banner')).toBeInTheDocument()
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument()
+    expect(screen.getByRole('banner')).toHaveTextContent('History')
   })
 })

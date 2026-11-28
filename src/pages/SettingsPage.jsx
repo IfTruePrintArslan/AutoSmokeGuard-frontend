@@ -360,7 +360,7 @@ export default function SettingsPage() {
 
       {/* Account */}
       <div className="card">
-        <div className="card-head"><h3>Account</h3></div>
+        <div className="card-head"><h2>Account</h2></div>
         <div className="p-[18px] flex flex-col gap-3">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
@@ -383,7 +383,7 @@ export default function SettingsPage() {
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>System configuration</h3>
+            <h2>System configuration</h2>
             <div className="sub">Applies to every new analysis unless overridden per-upload.</div>
           </div>
           {dirty && isAdmin && <span className="text-[11px] font-semibold text-mod">Unsaved changes</span>}
@@ -564,7 +564,7 @@ export default function SettingsPage() {
         <div className="card">
           <div className="card-head">
             <div>
-              <h3>Runtime</h3>
+              <h2>Runtime</h2>
               <div className="sub">Read-only — reflects the currently loaded ML backend.</div>
             </div>
           </div>
