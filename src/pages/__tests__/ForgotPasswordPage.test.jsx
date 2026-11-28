@@ -82,4 +82,31 @@ describe('ForgotPasswordPage', () => {
     await user.tab()
     expect(await screen.findByRole('alert')).toHaveTextContent(/valid email/i)
   })
+
+  it('moves focus to the email field on invalid input (UX-3)', async () => {
+    const user = userEvent.setup()
+    renderForgotPasswordPage()
+    await user.click(screen.getByRole('button', { name: /send reset link/i }))
+    expect(screen.getByLabelText('Email')).toHaveFocus()
+  })
+
+  it('maps an empty-body 500 to friendly copy and focuses the field (UX-3, UX-8)', async () => {
+    api.apiPost.mockRejectedValueOnce(new api.ApiError({ status: 500 }))
+    const user = userEvent.setup()
+    renderForgotPasswordPage()
+    await user.type(screen.getByLabelText('Email'), 'a@b.co')
+    await user.click(screen.getByRole('button', { name: /send reset link/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side. Please try again.')
+    expect(screen.getByLabelText('Email')).toHaveFocus()
+  })
+
+  it('does not claim delivery for any address (UX-8) and uses a neutral placeholder (UX-6)', async () => {
+    api.apiPost.mockResolvedValueOnce({ detail: 'ok' })
+    const user = userEvent.setup()
+    renderForgotPasswordPage()
+    expect(screen.getByLabelText('Email')).toHaveAttribute('placeholder', 'you@example.com')
+    await user.type(screen.getByLabelText('Email'), 'a@b.co')
+    await user.click(screen.getByRole('button', { name: /send reset link/i }))
+    expect(await screen.findByText(/if an account exists for/i)).toHaveTextContent('a@b.co')
+  })
 })

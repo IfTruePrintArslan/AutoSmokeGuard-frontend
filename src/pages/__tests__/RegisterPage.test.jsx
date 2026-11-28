@@ -111,4 +111,48 @@ describe('RegisterPage', () => {
     await user.click(screen.getByRole('button', { name: /create account/i }))
     expect(screen.getByText(/name is required/i)).toBeInTheDocument()
   })
+
+  it('moves focus to the first invalid field on an empty submit (UX-3)', async () => {
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.click(screen.getByRole('button', { name: /^create account$/i }))
+    expect(screen.getByLabelText('Name')).toHaveFocus()
+  })
+
+  it('moves focus to the offending field on a duplicate-email rejection (UX-3)', async () => {
+    api.apiPost.mockRejectedValueOnce(
+      new api.ApiError({ status: 400, code: 'validation_error', detail: 'Invalid.', errors: { email: ['A user with this email already exists.'] } })
+    )
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Some One')
+    await user.type(screen.getByLabelText('Email'), 'a@b.co')
+    await user.type(screen.getByLabelText('Password'), 'Passw0rd123')
+    await user.type(screen.getByLabelText('Confirm password'), 'Passw0rd123')
+    await user.click(screen.getByRole('button', { name: /^create account$/i }))
+    await screen.findByText(/already exists/i)
+    expect(screen.getByLabelText('Email')).toHaveFocus()
+  })
+
+  it('moves focus to the error summary with friendly copy on a 5xx (UX-3, UX-8)', async () => {
+    api.apiPost.mockRejectedValueOnce(new api.ApiError({ status: 503, detail: 'upstream' }))
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.type(screen.getByLabelText('Name'), 'Some One')
+    await user.type(screen.getByLabelText('Email'), 'a@b.co')
+    await user.type(screen.getByLabelText('Password'), 'Passw0rd123')
+    await user.type(screen.getByLabelText('Confirm password'), 'Passw0rd123')
+    await user.click(screen.getByRole('button', { name: /^create account$/i }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Something went wrong on our side. Please try again.')
+    expect(alert).toHaveFocus()
+  })
+
+  it('has neutral placeholders and a toggle on each password field (UX-5, UX-6)', () => {
+    renderRegisterPage()
+    expect(screen.getByLabelText('Name')).toHaveAttribute('placeholder', 'Your full name')
+    expect(screen.getByLabelText('Email')).toHaveAttribute('placeholder', 'you@example.com')
+    expect(screen.getByLabelText('Password')).not.toHaveAttribute('placeholder')
+    expect(screen.getAllByRole('button', { name: /show password/i })).toHaveLength(2)
+  })
 })

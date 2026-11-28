@@ -83,3 +83,18 @@ describe('splitServerErrors — throttled requests', () => {
     )
   })
 })
+
+describe('splitServerErrors — friendly failures', () => {
+  it('replaces a raw 5xx detail with fixed copy', () => {
+    expect(splitServerErrors({ status: 500, detail: 'boom' }, ['email']).inlineError)
+      .toBe('Something went wrong on our side. Please try again.')
+  })
+  it('replaces a network failure with fixed copy', () => {
+    expect(splitServerErrors({ status: 0, code: 'network_error', detail: 'x' }, []).inlineError)
+      .toBe("Can't reach the server. Check your connection.")
+  })
+  it('keeps specific 4xx messages', () => {
+    expect(splitServerErrors({ status: 401, detail: 'Invalid credentials.' }, []).inlineError)
+      .toBe('Invalid credentials.')
+  })
+})
