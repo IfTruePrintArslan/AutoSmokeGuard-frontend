@@ -25,7 +25,7 @@ import EmptyState from '../components/ui/EmptyState'
 import InfoTooltip from '../components/ui/InfoTooltip'
 import usePolling from '../hooks/usePolling'
 import { fetchStats } from '../features/dashboard/dashboardSlice'
-import { summarizeDetectionSeries } from '../lib/dashboardTrend'
+import { summarizeDetectionSeries, sparseWindow } from '../lib/dashboardTrend'
 import { greetingLine } from '../lib/greeting'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
 
@@ -238,13 +238,13 @@ export default function DashboardPage() {
                   // flat-lined, broken chart with a single hairline spike.
                   // Discrete bars make the same real data look intentional.
                   <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100} initialDimension={CHART_INITIAL_DIMENSION}>
-                    <BarChart accessibilityLayer={false} data={detections_over_time} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+                    <BarChart accessibilityLayer={false} data={sparseWindow(detections_over_time)} margin={{ top: 4, right: 4, bottom: 0, left: 4 }} barGap={4}>
                       <CartesianGrid vertical={false} stroke="#232323" />
-                      <XAxis dataKey="label" hide />
+                      <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: '#2e2e2e' }} interval={0} tick={{ fill: '#8a8a8a', fontSize: 11 }} />
                       <YAxis hide />
                       <Tooltip content={<DetectionsTooltip />} cursor={{ fill: 'rgba(250,250,250,0.05)' }} />
-                      <Bar dataKey="detections" fill="#fafafa" radius={[3, 3, 0, 0]} maxBarSize={26} />
-                      <Bar dataKey="high" fill="#f87171" radius={[3, 3, 0, 0]} maxBarSize={10} />
+                      <Bar dataKey="detections" fill="#fafafa" radius={[3, 3, 0, 0]} barSize={30} />
+                      <Bar dataKey="high" fill="#f87171" radius={[3, 3, 0, 0]} barSize={30} />
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (

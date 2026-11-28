@@ -28,6 +28,7 @@ import {
 import { deleteAnalysis } from '../features/analysis/analysisSlice'
 import { pushToast } from '../features/ui/uiSlice'
 import { isFinished } from '../lib/analysisStatus'
+import { fmtFixed } from '../lib/safe'
 import { apiDownload, mediaUrl } from '../lib/api'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
 
@@ -409,7 +410,7 @@ export default function HistoryPage() {
                     <td className="text-text-2">{fmtDate(row.created_at)}</td>
                     <td className="mono">{isFinished(row) ? (row.total_vehicles ?? '—') : '—'}</td>
                     <td className="mono">{isFinished(row) ? (row.total_smoke ?? '—') : '—'}</td>
-                    <td className="mono">{isFinished(row) && row.avg_confidence != null ? row.avg_confidence.toFixed(2) : '—'}</td>
+                    <td className="mono">{isFinished(row) ? fmtFixed(row.avg_confidence) : '—'}</td>
                     <td><StatusBadge status={row.status} /></td>
                     <td>{isFinished(row) ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                     <td>

@@ -32,3 +32,27 @@ export function summarizeDetectionSeries(series) {
     isSparse: activeDays.length > 0 && activeDays.length < MIN_TREND_DAYS,
   }
 }
+
+/**
+ * For a sparse series, the slice worth plotting: from `pad` days before the
+ * first active day to `pad` days after the last, widened to at least
+ * `minDays` entries when the series allows. Plotting the whole zero-filled
+ * window would squeeze the only bars down to hairlines (30 slots).
+ */
+export function sparseWindow(series, { pad = 3, minDays = 7 } = {}) {
+  const list = Array.isArray(series) ? series : []
+  const first = list.findIndex((d) => (d?.detections ?? 0) > 0)
+  if (first === -1) return list
+  let last = first
+  list.forEach((d, i) => {
+    if ((d?.detections ?? 0) > 0) last = i
+  })
+  let start = Math.max(0, first - pad)
+  let end = Math.min(list.length - 1, last + pad)
+  // Widen toward whichever side still has room until the minimum is met.
+  while (end - start + 1 < minDays && (start > 0 || end < list.length - 1)) {
+    if (start > 0) start -= 1
+    if (end - start + 1 < minDays && end < list.length - 1) end += 1
+  }
+  return list.slice(start, end + 1)
+}

@@ -14,6 +14,7 @@ import {
 } from '../lib/settingsRules'
 import { logout } from '../features/auth/authSlice'
 import { pushToast } from '../features/ui/uiSlice'
+import { fmtFixed } from '../lib/safe'
 
 function fmtDate(iso) {
   if (!iso) return '—'
@@ -171,7 +172,7 @@ function SliderField({ label, value, onChange, disabled, min = 0, max = 1, step 
     <div>
       <div className="flex justify-between items-center mb-2">
         <label className="text-[12.5px] font-[560] text-[#d4d4d4]">{label}</label>
-        <span className="mono text-[12px] text-text-2">{Number(value).toFixed(2)}</span>
+        <span className="mono text-[12px] text-text-2">{fmtFixed(Number(value))}</span>
       </div>
       <Slider
         value={[value]}

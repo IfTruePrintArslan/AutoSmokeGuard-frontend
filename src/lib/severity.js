@@ -30,10 +30,12 @@ export function sevColor(severity) {
 // ({low, moderate, high}) into the same array shape the dashboard's
 // `severity_distribution` already arrives in, so <SeverityDistribution>
 // can render either source through one prop contract.
-export function severityCountsToDistribution(counts = {}) {
-  const total = SEVERITY_ORDER.reduce((sum, key) => sum + (counts?.[key] || 0), 0)
+export function severityCountsToDistribution(rawCounts = {}) {
+  const counts = rawCounts && typeof rawCounts === 'object' ? rawCounts : {}
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+  const total = SEVERITY_ORDER.reduce((sum, key) => sum + num(counts[key]), 0)
   return SEVERITY_ORDER.map((key) => {
-    const value = counts?.[key] || 0
+    const value = num(counts[key])
     return {
       key,
       label: SEVERITY_LABELS[key],
