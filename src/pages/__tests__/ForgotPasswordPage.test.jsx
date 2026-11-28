@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -66,7 +66,7 @@ describe('ForgotPasswordPage', () => {
     )
     const user = userEvent.setup()
     renderForgotPasswordPage()
-    expect(screen.getByLabelText('Email')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus())
     await user.type(screen.getByLabelText('Email'), 'hamza@transport.gov.pk')
     await user.click(screen.getByRole('button', { name: /send reset link/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/about 55 minutes/i)
@@ -87,7 +87,7 @@ describe('ForgotPasswordPage', () => {
     const user = userEvent.setup()
     renderForgotPasswordPage()
     await user.click(screen.getByRole('button', { name: /send reset link/i }))
-    expect(screen.getByLabelText('Email')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus())
   })
 
   it('maps an empty-body 500 to friendly copy and focuses the field (UX-3, UX-8)', async () => {
@@ -97,7 +97,7 @@ describe('ForgotPasswordPage', () => {
     await user.type(screen.getByLabelText('Email'), 'a@b.co')
     await user.click(screen.getByRole('button', { name: /send reset link/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side. Please try again.')
-    expect(screen.getByLabelText('Email')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus())
   })
 
   it('does not claim delivery for any address (UX-8) and uses a neutral placeholder (UX-6)', async () => {

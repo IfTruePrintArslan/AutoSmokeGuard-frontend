@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -76,9 +76,9 @@ describe('RegisterPage', () => {
     expect(api.apiPost).not.toHaveBeenCalled()
   })
 
-  it('autofocuses the name field', () => {
+  it('autofocuses the name field', async () => {
     renderRegisterPage()
-    expect(screen.getByLabelText('Name')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus())
   })
 
   it('says how long an hourly 429 really lasts', async () => {
@@ -116,7 +116,7 @@ describe('RegisterPage', () => {
     const user = userEvent.setup()
     renderRegisterPage()
     await user.click(screen.getByRole('button', { name: /^create account$/i }))
-    expect(screen.getByLabelText('Name')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus())
   })
 
   it('moves focus to the offending field on a duplicate-email rejection (UX-3)', async () => {
@@ -131,7 +131,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText('Confirm password'), 'Passw0rd123')
     await user.click(screen.getByRole('button', { name: /^create account$/i }))
     await screen.findByText(/already exists/i)
-    expect(screen.getByLabelText('Email')).toHaveFocus()
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveFocus())
   })
 
   it('moves focus to the error summary with friendly copy on a 5xx (UX-3, UX-8)', async () => {
@@ -145,7 +145,7 @@ describe('RegisterPage', () => {
     await user.click(screen.getByRole('button', { name: /^create account$/i }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Something went wrong on our side. Please try again.')
-    expect(alert).toHaveFocus()
+    await waitFor(() => expect(alert).toHaveFocus())
   })
 
   it('has neutral placeholders and a toggle on each password field (UX-5, UX-6)', () => {

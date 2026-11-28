@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 // Focus management for the auth forms. `register(name)` is a ref callback for a
 // field or the error summary; `focusNow(name)` focuses immediately (the target
 // already exists, e.g. a client validation failure); `focusAfterRender(name)`
 // waits for the next render (the target is only rendered once an error is set).
+// The deferred focus runs in a layout effect so it happens in the same commit
+// that mounts the target, before any observer (or paint) can see it unfocused.
 export default function useFocusRequest() {
   const refs = useRef({})
   const [request, setRequest] = useState(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (request) refs.current[request.name]?.focus()
   }, [request])
 
