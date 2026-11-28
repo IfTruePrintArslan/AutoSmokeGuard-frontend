@@ -32,12 +32,19 @@ function pageLabelFor(pathname) {
    Mounted by the parent only while open, so its local state (query,
    results, activeIndex) starts fresh every time without needing a
    "reset on open" effect. */
+// `search.q` is the query the stored results belong to. Results only render
+// while it equals the current input, so a late response for an older query
+// (or the previous list after the input changed) can never be shown.
+const NO_RESULTS = []
+const EMPTY_SEARCH = { q: '', results: NO_RESULTS, error: false }
+
 function CommandPalette({ onClose }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState([])
-  const [loading, setLoading] = useState(false)
+  const [search, setSearch] = useState(EMPTY_SEARCH)
   const [activeIndex, setActiveIndex] = useState(0)
+  const pending = query.trim() !== '' && search.q !== query
+  const results = search.q === query ? search.results : NO_RESULTS
   const inputRef = useRef(null)
   // Escape + focus-in-on-open/Tab-trap/focus-restore-on-close are handled by
   // the shared hook; the search-result ArrowUp/ArrowDown/Enter navigation
@@ -51,20 +58,31 @@ function CommandPalette({ onClose }) {
 
   useEffect(() => {
     if (!query.trim()) return undefined
+    // Each query gets its own controller. When the query changes (or the
+    // palette unmounts) the previous request is aborted and, as a backstop
+    // for responses that resolve anyway, its result is ignored.
+    const controller = new AbortController()
     const id = setTimeout(async () => {
-      setLoading(true)
       try {
-        const data = await apiGet(`/api/history?search=${encodeURIComponent(query)}&page_size=8`)
-        setResults(data.results || [])
+        const data = await apiGet(`/api/history?search=${encodeURIComponent(query)}&page_size=8`, { signal: controller.signal })
+        if (controller.signal.aborted) return
+        setSearch({ q: query, results: data.results || NO_RESULTS, error: false })
         setActiveIndex(0)
-      } catch {
-        setResults([])
-      } finally {
-        setLoading(false)
+      } catch (err) {
+        if (controller.signal.aborted || err?.name === 'AbortError') return
+        setSearch({ q: query, results: NO_RESULTS, error: true })
       }
     }, 250)
-    return () => clearTimeout(id)
+    return () => {
+      clearTimeout(id)
+      controller.abort()
+    }
   }, [query])
+
+  function handleQueryChange(value) {
+    setQuery(value)
+    if (!value.trim()) setSearch(EMPTY_SEARCH)
+  }
 
   const openResult = useCallback((row) => {
     if (!row) return
@@ -101,17 +119,21 @@ function CommandPalette({ onClose }) {
           <input
             ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => handleQueryChange(e.target.value)}
             placeholder="Search analyses by filename…"
             aria-label="Search analyses by filename"
             className="flex-1 bg-transparent border-none outline-none text-[13.5px] text-text placeholder:text-muted"
           />
-          {loading && <Spinner size={14} />}
+          {pending && <Spinner size={14} />}
         </div>
         <div className="max-h-[320px] overflow-y-auto py-1.5">
           {!query.trim() ? (
             <div className="px-4 py-6 text-[12.5px] text-muted text-center">Start typing to search analyses by filename.</div>
-          ) : results.length === 0 && !loading ? (
+          ) : pending ? (
+            <div className="px-4 py-6 text-[12.5px] text-muted text-center">Searching…</div>
+          ) : search.error ? (
+            <div role="alert" className="px-4 py-6 text-[12.5px] text-muted text-center">Search failed — try again.</div>
+          ) : results.length === 0 ? (
             <div className="px-4 py-6 text-[12.5px] text-muted text-center">No matches for &quot;{query}&quot;.</div>
           ) : (
             results.map((row, i) => (
