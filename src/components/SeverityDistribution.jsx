@@ -25,14 +25,16 @@ function CustomDonutTooltip({ active, payload }) {
   )
 }
 
+const DONUT_INITIAL_DIMENSION = { width: 300, height: 200 }
+
 // Reusable severity donut — driven entirely by props so it can render either
-// the dashboard's all-time `severity_distribution` or a single analysis's
+// the dashboard's 30-day `severity_distribution` or a single analysis's
 // `severity_counts` (see lib/severity.js#severityCountsToDistribution).
 export default function SeverityDistribution({
   data = [],
   total = 0,
   title = 'Severity distribution',
-  subtitle = 'All-time breakdown',
+  subtitle = '',
   unitLabel = 'analyses',
   emptyLabel = 'No detections yet.',
   className = '',
@@ -45,7 +47,7 @@ export default function SeverityDistribution({
       <div className="card-head shrink-0">
         <div>
           <h3>{title}</h3>
-          <div className="sub">{subtitle}</div>
+          {subtitle ? <div className="sub">{subtitle}</div> : null}
         </div>
       </div>
 
@@ -56,9 +58,13 @@ export default function SeverityDistribution({
       ) : (
         <>
           {/* 2. Donut area — grows/shrinks to fill available space */}
-          <div className="flex-1 min-h-[120px] relative px-[22px] pt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
+          <div
+            className="flex-1 min-h-[120px] relative px-[22px] pt-4"
+            role="img"
+            aria-label={`${title}: ${data.map((e) => `${e.label} ${e.value}`).join(', ')}; ${total} ${unitLabel} in total`}
+          >
+            <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100} initialDimension={DONUT_INITIAL_DIMENSION}>
+              <PieChart accessibilityLayer={false}>
                 <Pie
                   data={data}
                   cx="50%"

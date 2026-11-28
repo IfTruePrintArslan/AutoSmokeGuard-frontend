@@ -13,6 +13,7 @@ import {
   Tooltip,
   LineChart,
 } from 'recharts'
+import DetectionsTooltip from '../components/DetectionsTooltip'
 import SeverityDistribution from '../components/SeverityDistribution'
 import UploadQueue from '../components/UploadQueue'
 import SeverityBadge from '../components/ui/SeverityBadge'
@@ -29,50 +30,28 @@ import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../li
 const TERMINAL_STATUSES = new Set(['done', 'failed'])
 const ACTIVE_POLL_MS = 5000
 const IDLE_POLL_MS = 30000
-
-/* ── Custom tooltip ── */
-function CustomLineTooltip({ active, payload, label }) {
-  if (!active || !payload || !payload.length) return null
-  const det = payload.find((p) => p.dataKey === 'detections')
-  const hi = payload.find((p) => p.dataKey === 'high')
-  return (
-    <div
-      style={{
-        background: '#1a1a1a',
-        border: '1px solid #2e2e2e',
-        borderRadius: '8px',
-        padding: '8px 10px',
-        fontFamily: 'var(--font)',
-        minWidth: '130px',
-      }}
-    >
-      <div style={{ fontSize: '11px', color: '#a3a3a3', fontWeight: 600, marginBottom: '5px' }}>
-        {label}
-      </div>
-      {det && (
-        <div style={{ fontSize: '12px', color: '#ededed' }}>
-          {det.value} detections
-        </div>
-      )}
-      {hi && (
-        <div style={{ fontSize: '12px', color: '#f87171' }}>
-          {hi.value} high
-        </div>
-      )}
-    </div>
-  )
-}
+const CHART_INITIAL_DIMENSION = { width: 600, height: 300 }
 
 function toSpark(values) {
-  return (values || []).map((v) => ({ v }))
+  return (Array.isArray(values) ? values : []).map((v) => ({ v }))
 }
 
+// |delta| below this rounds to "0.0%" at one decimal: render it as neutral.
+const NEUTRAL_DELTA_PCT = 0.05
+
 function DeltaBadge({ pct, invertGood = false }) {
-  if (pct === null || pct === undefined) return null
-  const isIncrease = pct >= 0
+  const base = 'text-[11px] font-semibold py-0.5 px-[7px] rounded-[99px]'
+  // No previous period (null/undefined) or a malformed value: nothing to compare.
+  if (typeof pct !== 'number' || !Number.isFinite(pct)) {
+    return <span className={`${base} text-muted`} title="No previous period to compare">—</span>
+  }
+  if (Math.abs(pct) < NEUTRAL_DELTA_PCT) {
+    return <span className={`${base} text-muted`}>0%</span>
+  }
+  const isIncrease = pct > 0
   const isGood = invertGood ? !isIncrease : isIncrease
   return (
-    <span className={`text-[11px] font-semibold py-0.5 px-[7px] rounded-[99px] ${isGood ? 'text-low bg-low-bg' : 'text-high bg-high-bg'}`}>
+    <span className={`${base} ${isGood ? 'text-low bg-low-bg' : 'text-high bg-high-bg'}`}>
       {isIncrease ? '▲' : '▼'} {Math.abs(pct).toFixed(1)}%
     </span>
   )
@@ -88,7 +67,7 @@ function KpiCard({ label, value, deltaPct, spark, strokeColor, invertGood }) {
       <div className="flex items-end justify-between mt-2.5">
         <div className="mono text-[27px] font-[650] tracking-[-0.03em]">{value}</div>
         <ResponsiveContainer width={92} height={34}>
-          <LineChart data={spark}>
+          <LineChart accessibilityLayer={false} data={spark}>
             <Line type="monotone" dataKey="v" dot={false} strokeWidth={1.5} stroke={strokeColor} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
@@ -139,12 +118,24 @@ export default function DashboardPage() {
 
   if (!data) return null
 
-  const { totals, sparklines, detections_over_time, severity_distribution, recent_analyses, processing_queue } = data
-  const isBrandNew = (totals?.analyses ?? 0) === 0 && (recent_analyses?.length ?? 0) === 0
+  const { totals, sparklines: rawSparklines, detections_over_time: rawSeries, severity_distribution, recent_analyses, processing_queue } = data
+  // Defensive against a malformed payload: wrong-typed collections degrade to
+  // empty instead of throwing into the ErrorBoundary.
+  const severityList = Array.isArray(severity_distribution) ? severity_distribution.filter(Boolean) : []
+  const recentList = Array.isArray(recent_analyses) ? recent_analyses.filter(Boolean) : []
+  const queueList = Array.isArray(processing_queue) ? processing_queue.filter(Boolean) : []
+  const sparklines = rawSparklines && typeof rawSparklines === 'object' ? rawSparklines : {}
+  const detections_over_time = Array.isArray(rawSeries) ? rawSeries.filter(Boolean) : []
+  const safeTotals = totals && typeof totals === 'object' ? totals : {}
+  const fmtConfidence = (v) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(2) : '—')
+  const isBrandNew = (safeTotals.analyses ?? 0) === 0 && recentList.length === 0
   const trend = summarizeDetectionSeries(detections_over_time)
 
-  const severityTotal = (severity_distribution || []).reduce((sum, e) => sum + e.value, 0)
-  const activeQueueCount = (processing_queue || []).filter((i) => !TERMINAL_STATUSES.has(i.status)).length
+  // Prefer the backend's flagged-analyses count; fall back to the slice sum
+  // for older payloads that don't send severity_total.
+  const slicesTotal = severityList.reduce((sum, e) => sum + (Number.isFinite(e.value) ? e.value : 0), 0)
+  const severityTotal = Number.isFinite(data.severity_total) ? data.severity_total : slicesTotal
+  const activeQueueCount = queueList.filter((i) => !TERMINAL_STATUSES.has(i.status)).length
 
   return (
     <div className="flex flex-col">
@@ -168,30 +159,30 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
             <KpiCard
               label="Total analyses"
-              value={totals.analyses}
-              deltaPct={totals.analyses_delta_pct}
+              value={safeTotals.analyses}
+              deltaPct={safeTotals.analyses_delta_pct}
               spark={toSpark(sparklines?.analyses)}
               strokeColor="#fafafa"
             />
             <KpiCard
               label="High severity"
-              value={totals.high_severity}
-              deltaPct={totals.high_delta_pct}
+              value={safeTotals.high_severity}
+              deltaPct={safeTotals.high_delta_pct}
               spark={toSpark(sparklines?.high)}
               strokeColor="#f87171"
               invertGood
             />
             <KpiCard
               label="Reports issued"
-              value={totals.reports}
-              deltaPct={totals.reports_delta_pct}
+              value={safeTotals.reports}
+              deltaPct={safeTotals.reports_delta_pct}
               spark={toSpark(sparklines?.reports)}
               strokeColor="#fafafa"
             />
             <KpiCard
               label="Avg. confidence"
-              value={totals.avg_confidence != null ? totals.avg_confidence.toFixed(2) : '—'}
-              deltaPct={totals.confidence_delta_pct}
+              value={fmtConfidence(safeTotals.avg_confidence)}
+              deltaPct={safeTotals.confidence_delta_pct}
               spark={toSpark(sparklines?.confidence)}
               strokeColor="#a3a3a3"
             />
@@ -232,7 +223,11 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              <div className={`w-[calc(100%-36px)] h-[300px] mx-[18px] ${trend.isSparse ? 'mt-2.5' : 'mt-3.5'}`}>
+              <div
+                role="img"
+                aria-label={`Vehicle detections per day over the last 30 days: ${trend.totalDetections} in total`}
+                className={`w-[calc(100%-36px)] h-[300px] mx-[18px] ${trend.isSparse ? 'mt-2.5' : 'mt-3.5'}`}
+              >
                 {trend.isEmpty ? (
                   <div className="h-full flex items-center justify-center text-[12.5px] text-muted">No detections in this range.</div>
                 ) : trend.isSparse ? (
@@ -240,19 +235,19 @@ export default function DashboardPage() {
                   // only one or two days) rendered as a line/area reads as a
                   // flat-lined, broken chart with a single hairline spike.
                   // Discrete bars make the same real data look intentional.
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={detections_over_time} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+                  <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100} initialDimension={CHART_INITIAL_DIMENSION}>
+                    <BarChart accessibilityLayer={false} data={detections_over_time} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
                       <CartesianGrid vertical={false} stroke="#232323" />
                       <XAxis dataKey="label" hide />
                       <YAxis hide />
-                      <Tooltip content={<CustomLineTooltip />} cursor={{ fill: 'rgba(250,250,250,0.05)' }} />
+                      <Tooltip content={<DetectionsTooltip />} cursor={{ fill: 'rgba(250,250,250,0.05)' }} />
                       <Bar dataKey="detections" fill="#fafafa" radius={[3, 3, 0, 0]} maxBarSize={26} />
                       <Bar dataKey="high" fill="#f87171" radius={[3, 3, 0, 0]} maxBarSize={10} />
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={detections_over_time} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+                  <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100} initialDimension={CHART_INITIAL_DIMENSION}>
+                    <ComposedChart accessibilityLayer={false} data={detections_over_time} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
                       <defs>
                         <linearGradient id="detGradient" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="0%" stopColor="#fafafa" stopOpacity={0.10} />
@@ -262,7 +257,7 @@ export default function DashboardPage() {
                       <CartesianGrid vertical={false} stroke="#232323" />
                       <XAxis dataKey="label" hide />
                       <YAxis hide />
-                      <Tooltip content={<CustomLineTooltip />} cursor={{ stroke: '#2e2e2e' }} />
+                      <Tooltip content={<DetectionsTooltip />} cursor={{ stroke: '#2e2e2e' }} />
                       <Area
                         type="monotone"
                         dataKey="detections"
@@ -293,20 +288,20 @@ export default function DashboardPage() {
 
             {/* Severity distribution donut */}
             <div className="h-[320px] xl:h-full">
-              <SeverityDistribution data={severity_distribution} total={severityTotal} className="h-full" />
+              <SeverityDistribution data={severityList} total={severityTotal} unitLabel="flagged analyses" subtitle="Last 30 days" className="h-full" />
             </div>
           </div>
 
           {/* ── Row 3: recent analyses table + upload queue + processing queue ── */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,300px)_minmax(0,300px)] gap-4 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 min-[1800px]:grid-cols-[minmax(0,1fr)_minmax(0,300px)_minmax(0,300px)] gap-4 items-stretch">
             {/* Recent analyses */}
-            <div className="card md:col-span-2 xl:col-span-1 overflow-hidden">
+            <div className="card md:col-span-2 min-[1800px]:col-span-1 overflow-hidden">
               <div className="card-head">
                 <h3>Recent analyses</h3>
                 <Link className="link" to="/history">View all →</Link>
               </div>
-              <div className="overflow-x-auto">
-                {(recent_analyses || []).length === 0 ? (
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Recent analyses table">
+                {recentList.length === 0 ? (
                   <div className="p-[18px] text-[12.5px] text-muted">No recent analyses.</div>
                 ) : (
                   <table style={{ marginTop: '8px' }}>
@@ -325,7 +320,7 @@ export default function DashboardPage() {
                         <th>Severity</th>
                         <th></th>
                       </tr>
-                      {recent_analyses.map((row) => (
+                      {recentList.map((row) => (
                         <tr key={row.analysis_id}>
                           <td>
                             <div className="flex items-center gap-3">
@@ -334,7 +329,7 @@ export default function DashboardPage() {
                             </div>
                           </td>
                           <td className="mono">{row.total_vehicles ?? 0}</td>
-                          <td className="mono">{row.avg_confidence != null ? row.avg_confidence.toFixed(2) : '—'}</td>
+                          <td className="mono">{fmtConfidence(row.avg_confidence)}</td>
                           <td>{row.overall_severity ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                           <td><Link className="link" to={`/analysis/${row.analysis_id}`}>View</Link></td>
                         </tr>
@@ -357,10 +352,10 @@ export default function DashboardPage() {
                 </span>
               </div>
               <div className="py-3.5 px-[18px] flex flex-col gap-4">
-                {(processing_queue || []).length === 0 ? (
+                {queueList.length === 0 ? (
                   <div className="text-[12.5px] text-muted py-4 text-center">Nothing processing right now.</div>
                 ) : (
-                  processing_queue.map((item) => {
+                  queueList.map((item) => {
                     const terminal = TERMINAL_STATUSES.has(item.status)
                     const waiting = item.status === 'queued' || item.status === 'pending'
                     return (
