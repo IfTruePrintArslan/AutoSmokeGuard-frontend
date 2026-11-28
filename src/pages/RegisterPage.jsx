@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { register } from '../features/auth/authSlice'
 import AuthHero from '../components/auth/AuthHero'
 import { validateName, validateEmail, validatePassword, validateConfirm } from '../lib/validation'
-import { splitServerErrors } from '../lib/formErrors'
+import { splitServerErrors, throttleMessage } from '../lib/formErrors'
 
 const inputCls = (hasError) =>
   `h-[42px] w-full border rounded-[9px] bg-surface flex items-center px-[14px] text-[13.5px] text-text font-[inherit] outline-none transition-[border-color] duration-150 placeholder:text-muted ${hasError ? 'border-[#f87171] mb-1.5 focus:border-[#f87171]' : 'border-line-2 mb-[18px] focus:border-line-2 focus:shadow-[0_0_0_2px_rgba(250,250,250,0.06)]'}`
@@ -46,7 +46,7 @@ export default function RegisterPage() {
       const { fieldErrors, inlineError: msg } = splitServerErrors(
         result.payload,
         ['full_name', 'email', 'password'],
-        'Too many sign-up attempts. Please wait about a minute and try again.'
+        throttleMessage('Too many sign-up attempts.', result.payload)
       )
       // The backend's `full_name` field maps to this form's `name` input.
       if (fieldErrors.full_name) {
@@ -71,11 +71,12 @@ export default function RegisterPage() {
             <label htmlFor="reg-name" className={LABEL_CLS}>Name</label>
             <input
               id="reg-name"
+              autoFocus
               type="text"
               className={inputCls(!!errors.name)}
               placeholder="Hamza Khan"
               value={name}
-              onChange={(e) => { setName(e.target.value); setErrors((prev) => ({ ...prev, name: '' })) }}
+              onChange={(e) => { setName(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, name: '' })) }}
               onBlur={() => setErrors((prev) => ({ ...prev, name: validateName(name) }))}
               autoComplete="name"
               aria-invalid={!!errors.name}
@@ -90,7 +91,7 @@ export default function RegisterPage() {
               className={inputCls(!!errors.email)}
               placeholder="hamza@transport.gov.pk"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setErrors((prev) => ({ ...prev, email: '' })) }}
+              onChange={(e) => { setEmail(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, email: '' })) }}
               onBlur={() => setErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
               autoComplete="email"
               aria-invalid={!!errors.email}
@@ -105,7 +106,7 @@ export default function RegisterPage() {
               className={inputCls(!!errors.password)}
               placeholder="••••••••••"
               value={password}
-              onChange={(e) => { setPassword(e.target.value); setErrors((prev) => ({ ...prev, password: '' })) }}
+              onChange={(e) => { setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
               onBlur={() => setErrors((prev) => ({ ...prev, password: validatePassword(password, true) }))}
               autoComplete="new-password"
               aria-invalid={!!errors.password}
@@ -120,7 +121,7 @@ export default function RegisterPage() {
               className={inputCls(!!errors.confirm)}
               placeholder="••••••••••"
               value={confirm}
-              onChange={(e) => { setConfirm(e.target.value); setErrors((prev) => ({ ...prev, confirm: '' })) }}
+              onChange={(e) => { setConfirm(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, confirm: '' })) }}
               onBlur={() => setErrors((prev) => ({ ...prev, confirm: validateConfirm(password, confirm) }))}
               autoComplete="new-password"
               aria-invalid={!!errors.confirm}

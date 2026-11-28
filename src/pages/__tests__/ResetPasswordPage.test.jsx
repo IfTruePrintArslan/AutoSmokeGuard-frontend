@@ -69,4 +69,19 @@ describe('ResetPasswordPage', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/invalid or has expired/i)
   })
+
+  it('autofocuses the new-password field and clears a stale server error on edit', async () => {
+    api.apiPost.mockRejectedValueOnce(
+      new api.ApiError({ status: 400, code: 'invalid_token', detail: 'This reset link is invalid or has expired.' })
+    )
+    const user = userEvent.setup()
+    renderResetPasswordPage()
+    expect(screen.getByLabelText('New password')).toHaveFocus()
+    await user.type(screen.getByLabelText('New password'), 'Passw0rd123')
+    await user.type(screen.getByLabelText('Confirm new password'), 'Passw0rd123')
+    await user.click(screen.getByRole('button', { name: /reset password/i }))
+    expect(await screen.findByText(/invalid or has expired/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('New password'), 'x')
+    expect(screen.queryByText(/invalid or has expired/i)).not.toBeInTheDocument()
+  })
 })

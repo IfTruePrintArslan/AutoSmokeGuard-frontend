@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { confirmPasswordReset } from '../features/auth/authSlice'
 import AuthHero from '../components/auth/AuthHero'
 import { validatePassword, validateConfirm } from '../lib/validation'
-import { splitServerErrors } from '../lib/formErrors'
+import { splitServerErrors, throttleMessage } from '../lib/formErrors'
 
 const inputCls = (hasError) =>
   `h-[42px] w-full border rounded-[9px] bg-surface flex items-center px-[14px] text-[13.5px] text-text font-[inherit] outline-none transition-[border-color] duration-150 placeholder:text-muted ${hasError ? 'border-[#f87171] mb-1.5 focus:border-[#f87171]' : 'border-line-2 mb-[18px] focus:border-line-2 focus:shadow-[0_0_0_2px_rgba(250,250,250,0.06)]'}`
@@ -46,7 +46,11 @@ export default function ResetPasswordPage() {
         state: { flash: 'Your password has been reset. Please sign in.' },
       })
     } else {
-      const { fieldErrors, inlineError: msg } = splitServerErrors(result.payload, ['password', 'token'])
+      const { fieldErrors, inlineError: msg } = splitServerErrors(
+        result.payload,
+        ['password', 'token'],
+        throttleMessage('Too many attempts.', result.payload)
+      )
       setErrors((prev) => ({ ...prev, password: fieldErrors.password || prev.password }))
       setInlineError(fieldErrors.token || msg)
     }
@@ -76,11 +80,12 @@ export default function ResetPasswordPage() {
             </label>
             <input
               id="reset-password"
+              autoFocus
               type="password"
               className={inputCls(!!errors.password)}
               placeholder="••••••••••"
               value={password}
-              onChange={(e) => { setPassword(e.target.value); setErrors((prev) => ({ ...prev, password: '' })) }}
+              onChange={(e) => { setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
               onBlur={() => setErrors((prev) => ({ ...prev, password: validatePassword(password, true) }))}
               autoComplete="new-password"
               aria-invalid={!!errors.password}
@@ -97,7 +102,7 @@ export default function ResetPasswordPage() {
               className={inputCls(!!errors.confirm)}
               placeholder="••••••••••"
               value={confirm}
-              onChange={(e) => { setConfirm(e.target.value); setErrors((prev) => ({ ...prev, confirm: '' })) }}
+              onChange={(e) => { setConfirm(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, confirm: '' })) }}
               onBlur={() => setErrors((prev) => ({ ...prev, confirm: validateConfirm(password, confirm) }))}
               autoComplete="new-password"
               aria-invalid={!!errors.confirm}
