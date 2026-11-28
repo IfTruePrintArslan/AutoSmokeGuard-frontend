@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom'
 import UploadPage from '../UploadPage'
 import analysisReducer from '../../features/analysis/analysisSlice'
 import uploadReducer from '../../features/upload/uploadSlice'
@@ -15,6 +15,7 @@ vi.mock('../../lib/api', async () => {
   return {
     ...actual,
     apiGet: vi.fn(),
+    apiPost: vi.fn(),
     // Never resolves — these tests don't care about the real upload
     // lifecycle, only about what gets queued client-side.
     apiUpload: vi.fn(() => new Promise(() => {})),
@@ -43,6 +44,48 @@ function renderUploadPage(preloadedState = {}) {
 
 function makeFile(name, sizeBytes, type = 'video/mp4') {
   return new File([new Uint8Array(sizeBytes)], name, { type })
+}
+
+// Renders UploadPage with real routes so a navigate() call is observable.
+function renderUploadWithRoutes() {
+  function AnalysisProbe() {
+    const { analysis_id } = useParams()
+    return <div>ANALYSIS PAGE {analysis_id}</div>
+  }
+  function AnalysisIndexProbe() {
+    return <div>ANALYSIS INDEX</div>
+  }
+  const store = configureStore({
+    reducer: {
+      analysis: analysisReducer,
+      upload: uploadReducer,
+      settings: settingsReducer,
+      ui: uiReducer,
+    },
+  })
+  render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={['/upload']}>
+        <Routes>
+          <Route path="/upload" element={<UploadPage />} />
+          <Route path="/analysis/:analysis_id" element={<AnalysisProbe />} />
+          <Route path="/analysis" element={<AnalysisIndexProbe />} />
+        </Routes>
+      </MemoryRouter>
+    </Provider>
+  )
+  return { store }
+}
+
+// A 409 exactly as API_CONTRACT.md describes it: the standard envelope plus
+// analysis_id / job_id / status naming the run already in flight.
+function inProgress409(analysisId) {
+  return new api.ApiError({
+    status: 409,
+    code: 'analysis_in_progress',
+    detail: 'An analysis is already in progress for this media.',
+    body: { detail: 'An analysis is already in progress for this media.', code: 'analysis_in_progress', analysis_id: analysisId, job_id: analysisId, status: 'running' },
+  })
 }
 
 describe('UploadPage', () => {
@@ -181,6 +224,47 @@ describe('UploadPage', () => {
 
       expect(await screen.findByText('dropped.mp4')).toBeInTheDocument()
       expect(store.getState().upload.items.some((i) => i.name === 'dropped.mp4')).toBe(true)
+    })
+  })
+
+  describe('Start analysis when the media already has a run in flight (B-L3-6)', () => {
+    it('navigates to the running analysis for a single file instead of reporting a failure', async () => {
+      api.apiUpload.mockResolvedValueOnce({ media_id: 'm1' })
+      api.apiPost.mockRejectedValueOnce(inProgress409('a-running'))
+      const { store } = renderUploadWithRoutes()
+
+      fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [makeFile('clip.mp4', 1024)] } })
+      const start = await screen.findByRole('button', { name: 'Start analysis' })
+      await waitFor(() => expect(start).toBeEnabled())
+
+      fireEvent.click(start)
+
+      expect(await screen.findByText('ANALYSIS PAGE a-running')).toBeInTheDocument()
+      const toasts = store.getState().ui.toasts.map((t) => t.message)
+      expect(toasts.some((m) => /failed to start/i.test(m))).toBe(false)
+      expect(toasts.some((m) => /already being analysed/i.test(m))).toBe(true)
+    })
+
+    it('counts a 409 as started-elsewhere for multiple files and includes it in the /analysis navigation', async () => {
+      api.apiUpload
+        .mockResolvedValueOnce({ media_id: 'm1' })
+        .mockResolvedValueOnce({ media_id: 'm2' })
+      api.apiPost
+        .mockResolvedValueOnce({ job_id: 'a-new', analysis_id: 'a-new', status: 'queued', message: 'ok' })
+        .mockRejectedValueOnce(inProgress409('a-running'))
+      const { store } = renderUploadWithRoutes()
+
+      fireEvent.change(document.querySelector('input[type="file"]'), {
+        target: { files: [makeFile('a.mp4', 1024), makeFile('b.mp4', 2048)] },
+      })
+      const start = await screen.findByRole('button', { name: 'Start analysis' })
+      await waitFor(() => expect(start).toBeEnabled())
+
+      fireEvent.click(start)
+
+      expect(await screen.findByText('ANALYSIS INDEX')).toBeInTheDocument()
+      const toasts = store.getState().ui.toasts.map((t) => t.message)
+      expect(toasts.some((m) => /failed to start/i.test(m))).toBe(false)
     })
   })
 })
