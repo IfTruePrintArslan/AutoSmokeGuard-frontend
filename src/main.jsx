@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
-import { BrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import store from './app/store'
 import { bootstrap, authCleared } from './features/auth/authSlice'
 import './index.css'
@@ -26,12 +26,14 @@ window.addEventListener('storage', (e) => {
   }
 })
 
+// A data router (not <BrowserRouter>) so pages can use `useBlocker` to guard
+// unsaved edits. One splat route hands every path to <App />'s own <Routes>.
+const router = createBrowserRouter([{ path: '*', element: <App /> }])
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Provider store={store}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </Provider>
   </StrictMode>,
 )

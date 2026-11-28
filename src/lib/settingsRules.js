@@ -13,8 +13,8 @@ export const RULES = {
   // may be saved.
   confidence_threshold: { min: 0.05, max: 0.95, label: 'Confidence threshold' },
   smoke_mask_threshold: { min: 0.05, max: 0.95, label: 'Smoke mask threshold' },
-  severity_low_max: { min: 0, max: 1, label: 'Severity — low max' },
-  severity_moderate_max: { min: 0, max: 1, label: 'Severity — moderate max' },
+  severity_low_max: { min: 0, max: 1, label: 'Severity: low max' },
+  severity_moderate_max: { min: 0, max: 1, label: 'Severity: moderate max' },
 }
 
 // What the uploader can actually decode (backend common.validators).
