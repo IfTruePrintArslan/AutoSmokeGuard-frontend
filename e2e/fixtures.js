@@ -1,12 +1,27 @@
 import { test as base, expect, request } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import process from 'node:process'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Buffer } from 'node:buffer'
 
 export const API_BASE = 'http://127.0.0.1:8000'
 export const BASE_URL = 'http://127.0.0.1:5173'
 
-export const SAMPLE_MEDIA_DIR = '/Users/arslan/Desktop/FYP/backend/sample_media'
+// Where the backend's sample media lives, resolved in this order:
+//   1. ASG_SAMPLE_MEDIA_DIR  — explicit override for the media directory
+//   2. ASG_BACKEND_PATH      — backend checkout root (same variable the
+//                              parity tests in src/lib/__tests__ use)
+//   3. sibling layout        — <FYP>/frontend/e2e/fixtures.js -> <FYP>/backend
+function resolveSampleMediaDir() {
+  const override = (process.env.ASG_SAMPLE_MEDIA_DIR ?? '').trim()
+  if (override) return resolve(override)
+  const backend = (process.env.ASG_BACKEND_PATH ?? '').trim()
+  if (backend) return resolve(backend, 'sample_media')
+  return resolve(fileURLToPath(new URL('../../backend/sample_media', import.meta.url)))
+}
+
+export const SAMPLE_MEDIA_DIR = resolveSampleMediaDir()
 export const SAMPLE = {
   truckSmoking: `${SAMPLE_MEDIA_DIR}/sample_truck_smoking.mp4`,
   carClean: `${SAMPLE_MEDIA_DIR}/sample_car_clean.mp4`,
