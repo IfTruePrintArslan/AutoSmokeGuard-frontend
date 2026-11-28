@@ -601,6 +601,10 @@ function AnalysisDetailView({ analysisId }) {
           </svg>
         </div>
         <h2 className="text-[15px] font-semibold">Analysis failed</h2>
+        <p className="text-[12.5px] text-text mt-1.5 max-w-full truncate" title={detail.media?.filename}>
+          {detail.media?.filename || 'Unknown file'}
+          <span className="text-text-2"> · {fmtDate(job?.end_time || detail.end_time || detail.created_at)}</span>
+        </p>
         <p className="text-[12.5px] text-text-2 mt-1.5 max-w-[420px]">
           {job?.error_message || detail.error_message || 'An unexpected error occurred while processing this media.'}
         </p>

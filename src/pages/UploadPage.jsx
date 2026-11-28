@@ -67,6 +67,17 @@ function IconUpload() {
    Main page
 ───────────────────────────────────────────── */
 
+/* Friendly name for the backend's detector id (runtime.detector_model), e.g.
+   yolo11n -> "YOLO11n", yolov8n -> "YOLOv8n". Unknown ids are shown as-is;
+   an absent field (older backend) keeps the historical "YOLO11n" label. */
+function detectorDisplayName(id) {
+  if (typeof id !== 'string' || !id.trim()) return 'YOLO11n'
+  const raw = id.trim()
+  const m = /^yolo(v?)(\d+)([a-z]?)$/i.exec(raw)
+  if (!m) return raw
+  return `YOLO${m[1].toLowerCase()}${m[2]}${m[3].toLowerCase()}`
+}
+
 export default function UploadPage() {
   const [dragOver, setDragOver] = useState(false)
   const [starting, setStarting] = useState(false)
@@ -79,6 +90,7 @@ export default function UploadPage() {
   const liveSettingsStatus = useSelector((s) => s.settings.status)
   const liveSettingsError = useSelector((s) => s.settings.error)
   const display = resolveDisplaySettings(settings, liveSettings)
+  const detectorLabel = detectorDisplayName(liveSettings?.runtime?.detector_model)
   const { frameSampling, sensitivity, autoPdf } = display
   const isCustom =
     settings.sensitivity != null || settings.frameSampling != null || settings.autoPdf != null
@@ -390,7 +402,7 @@ export default function UploadPage() {
               aria-labelledby="detection-model-label"
               className="h-9 flex items-center rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text-2"
             >
-              YOLO11n
+              {detectorLabel}
             </div>
             <p className="text-[11px] text-muted mt-1.5">Only one detection model is currently available.</p>
 
