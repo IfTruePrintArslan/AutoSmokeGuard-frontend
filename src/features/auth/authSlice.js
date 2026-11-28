@@ -12,6 +12,8 @@ const initialState = {
   error: null,
   fieldErrors: {},
   bootstrapped: false,
+  // True when the session was ended for us (401 / other-tab logout), not by the user.
+  sessionEnded: false,
 }
 
 function extractRejection(err) {
@@ -126,6 +128,7 @@ const authSlice = createSlice({
     // Fired when the api client gives up on refreshing an expired token
     // (window 'asg:unauthorized' event) or after a failed bootstrap check.
     authCleared(state) {
+      if (state.user || state.access) state.sessionEnded = true
       state.user = null
       state.access = null
       state.refresh = null
@@ -143,6 +146,7 @@ const authSlice = createSlice({
         state.fieldErrors = {}
       })
       .addCase(register.fulfilled, (state, action) => {
+        state.sessionEnded = false
         state.status = 'fulfilled'
         state.user = action.payload.user
         state.access = action.payload.access
@@ -163,6 +167,7 @@ const authSlice = createSlice({
         state.fieldErrors = {}
       })
       .addCase(login.fulfilled, (state, action) => {
+        state.sessionEnded = false
         state.status = 'fulfilled'
         state.user = action.payload.user
         state.access = action.payload.access
@@ -178,6 +183,7 @@ const authSlice = createSlice({
 
       // logout — thunk never rejects, it always resolves after clearing storage
       .addCase(logout.fulfilled, (state) => {
+        state.sessionEnded = false
         state.user = null
         state.access = null
         state.refresh = null

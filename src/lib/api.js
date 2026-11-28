@@ -54,7 +54,16 @@ async function parseBody(res) {
   }
 }
 
-function normalizeErrorBody(data) {
+// Friendly message for responses that are not the JSON error envelope (e.g. an
+// HTML 502 page from a proxy). Never echo the raw body to the user.
+function genericErrorDetail(status) {
+  if (status === 429) return 'Too many requests. Please wait a moment and try again.'
+  if (status >= 500) return `The server is temporarily unavailable (${status}). Please try again.`
+  if (status >= 400) return `The request could not be completed (${status}). Please try again.`
+  return 'Request failed.'
+}
+
+function normalizeErrorBody(data, status = 0) {
   if (data && typeof data === 'object' && !Array.isArray(data)) {
     return {
       detail: data.detail || 'Request failed.',
@@ -63,10 +72,16 @@ function normalizeErrorBody(data) {
     }
   }
   return {
-    detail: typeof data === 'string' && data ? data : 'Request failed.',
+    detail: genericErrorDetail(status),
     code: null,
     errors: null,
   }
+}
+
+// The session is unrecoverable: drop the stored tokens and tell the store.
+function signOut() {
+  clearAuth()
+  dispatchUnauthorized()
 }
 
 function dispatchUnauthorized() {
@@ -92,7 +107,7 @@ function refreshAccessToken() {
       })
       const data = await parseBody(res)
       if (!res.ok) {
-        const norm = normalizeErrorBody(data)
+        const norm = normalizeErrorBody(data, res.status)
         throw new ApiError({ status: res.status, code: norm.code, detail: norm.detail, errors: norm.errors })
       }
       writeAuth({ access: data?.access, refresh: data?.refresh || refresh })
@@ -130,25 +145,29 @@ export async function request(path, options = {}) {
     throw new ApiError({ status: 0, code: 'network_error', detail: 'Network error. Please check your connection.' })
   }
 
-  if (res.status === 401 && auth && !_retried) {
+  if (res.status === 401 && auth) {
     const data = await parseBody(res)
-    const norm = normalizeErrorBody(data)
-    if (norm.code === EXPIRED_TOKEN_CODE) {
+    const norm = normalizeErrorBody(data, 401)
+    const authError = new ApiError({ status: 401, code: norm.code, detail: norm.detail, errors: norm.errors, body: data })
+    // Any 401 on an authenticated request (expired token, missing token after a
+    // logout in another tab, deactivated user...) gets exactly one refresh +
+    // retry; if that fails or the retry is still 401, the session is over.
+    if (!_retried) {
       try {
         await refreshAccessToken()
       } catch {
-        clearAuth()
-        dispatchUnauthorized()
-        throw new ApiError({ status: 401, code: norm.code, detail: norm.detail, errors: norm.errors })
+        signOut()
+        throw authError
       }
       return request(path, { ...options, _retried: true })
     }
-    throw new ApiError({ status: 401, code: norm.code, detail: norm.detail, errors: norm.errors })
+    signOut()
+    throw authError
   }
 
   if (!res.ok) {
     const data = await parseBody(res)
-    const norm = normalizeErrorBody(data)
+    const norm = normalizeErrorBody(data, res.status)
     throw new ApiError({ status: res.status, code: norm.code, detail: norm.detail, errors: norm.errors, body: data })
   }
 
@@ -253,15 +272,15 @@ export function apiUpload(path, file, fields = {}, options = {}) {
           data = xhr.responseText || null
         }
 
-        if (xhr.status === 401 && auth && !retried) {
-          const norm = normalizeErrorBody(data)
-          if (norm.code === EXPIRED_TOKEN_CODE) {
+        if (xhr.status === 401 && auth) {
+          const norm = normalizeErrorBody(data, 401)
+          const authError = new ApiError({ status: 401, code: norm.code, detail: norm.detail, errors: norm.errors, body: data })
+          if (!retried) {
             try {
               await refreshAccessToken()
             } catch {
-              clearAuth()
-              dispatchUnauthorized()
-              settleReject(new ApiError({ status: 401, code: norm.code, detail: norm.detail, errors: norm.errors }))
+              signOut()
+              settleReject(authError)
               return
             }
             // No abort listener is registered during the refresh above, so an
@@ -270,12 +289,15 @@ export function apiUpload(path, file, fields = {}, options = {}) {
             send(true)
             return
           }
+          signOut()
+          settleReject(authError)
+          return
         }
 
         if (xhr.status >= 200 && xhr.status < 300) {
           settleResolve(data)
         } else {
-          const norm = normalizeErrorBody(data)
+          const norm = normalizeErrorBody(data, xhr.status)
           settleReject(new ApiError({ status: xhr.status, code: norm.code, detail: norm.detail, errors: norm.errors }))
         }
       }
