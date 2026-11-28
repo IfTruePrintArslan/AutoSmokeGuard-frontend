@@ -61,7 +61,7 @@ test.describe('Authentication', () => {
     // Purely client-side — must not navigate, no network round trip needed.
     await expect(page).toHaveURL(/\/register$/)
     await expect(page.locator('#reg-password')).toHaveAttribute('aria-invalid', 'true')
-    const pwError = page.locator('#reg-password').locator('xpath=following-sibling::p[1]')
+    const pwError = page.locator('#reg-password-error')
     await expect(pwError).toContainText(/at least 8 characters/i)
   })
 

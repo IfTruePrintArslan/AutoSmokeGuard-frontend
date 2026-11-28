@@ -229,7 +229,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Password'), 'whatever1')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Something went wrong on our side. Please try again.')
+    expect(alert).toHaveTextContent('Something went wrong on our side. Please try again in a moment.')
     await waitFor(() => expect(alert).toHaveFocus())
   })
 
@@ -240,7 +240,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Email'), 'a@b.co')
     await user.type(screen.getByLabelText('Password'), 'whatever1')
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent("Can't reach the server. Check your connection.")
+    expect(await screen.findByRole('alert')).toHaveTextContent("Can't reach the server. Check your connection and try again.")
   })
 
   it('moves focus to the password field on wrong credentials (UX-3)', async () => {

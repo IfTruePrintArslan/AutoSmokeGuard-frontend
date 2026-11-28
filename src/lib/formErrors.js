@@ -4,10 +4,9 @@
 // internal wording, not something to show a user. Detected structurally
 // (the code / status the API envelope carries), never by matching that
 // string, so it keeps working if the wait-time phrasing ever changes.
-const DEFAULT_THROTTLE_MESSAGE = 'Too many attempts. Please wait about a minute and try again.'
+import { NETWORK_ERROR_MESSAGE, SERVER_ERROR_MESSAGE } from './loadError'
 
-const SERVER_ERROR_MESSAGE = 'Something went wrong on our side. Please try again.'
-const NETWORK_ERROR_MESSAGE = "Can't reach the server. Check your connection."
+const DEFAULT_THROTTLE_MESSAGE = 'Too many attempts. Please wait about a minute and try again.'
 
 // Fixed, friendly copy for failures the user can do nothing specific about:
 // the server broke (5xx) or could not be reached. Never echo the raw detail.

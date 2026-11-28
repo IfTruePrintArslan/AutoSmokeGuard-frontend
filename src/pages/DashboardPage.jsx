@@ -29,7 +29,10 @@ import usePolling from '../hooks/usePolling'
 import { fetchStats } from '../features/dashboard/dashboardSlice'
 import { summarizeDetectionSeries, sparseWindow } from '../lib/dashboardTrend'
 import { greetingLine } from '../lib/greeting'
-import { formatCount } from '../lib/format'
+import { formatCount, formatConfidence } from '../lib/format'
+import AnalysisCard from '../components/AnalysisCard'
+import useMediaQuery from '../hooks/useMediaQuery'
+import { niceAxis } from '../lib/dashboardTrend'
 import { friendlyLoadError } from '../lib/loadError'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
 
@@ -89,13 +92,14 @@ const AXIS_TICK = { fill: '#8a8a8a', fontSize: 11 }
 // enough for the largest label.
 function countAxis(series) {
   const max = series.reduce((m, d) => Math.max(m, d?.detections ?? 0, d?.high ?? 0), 0)
-  const width = Math.max(28, formatCount(max).length * 7 + 12)
+  const { ticks, max: niceMax } = niceAxis(max)
+  const width = Math.max(28, formatCount(niceMax).length * 7 + 12)
   return (
     <YAxis
       width={width}
-      tickCount={4}
+      ticks={ticks}
       allowDecimals={false}
-      domain={[0, (dataMax) => Math.max(1, dataMax)]}
+      domain={[0, niceMax]}
       tickFormatter={formatCount}
       tickLine={false}
       axisLine={false}
@@ -140,6 +144,7 @@ export default function DashboardPage() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const user = useSelector((s) => s.auth.user)
+  const stacked = useMediaQuery('(max-width: 639px)')
   // Empty string (not a placeholder word) when there's no usable name, so the
   // greeting helper can drop the name and its comma entirely.
   const firstName = user?.full_name?.trim().split(/\s+/)[0] || ''
@@ -197,7 +202,6 @@ export default function DashboardPage() {
   const sparklines = rawSparklines && typeof rawSparklines === 'object' ? rawSparklines : {}
   const detections_over_time = Array.isArray(rawSeries) ? rawSeries.filter(Boolean) : []
   const safeTotals = totals && typeof totals === 'object' ? totals : {}
-  const fmtConfidence = (v) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(2) : '—')
   const isBrandNew = (safeTotals.analyses ?? 0) === 0 && recentList.length === 0
   const trend = summarizeDetectionSeries(detections_over_time)
 
@@ -225,7 +229,7 @@ export default function DashboardPage() {
       {isBrandNew ? (
         <EmptyState
           title="Welcome to AutoSmokeGuard"
-          description="You haven't run any analyses yet. Upload traffic footage or stills to detect vehicle smoke emissions and see your stats here."
+          description="You haven't run any analyses yet. Upload traffic media to detect vehicle smoke emissions and see your stats here."
           action={<button type="button" className="btn btn-pri" onClick={() => navigate('/upload')}>Upload your first media</button>}
         />
       ) : (
@@ -259,7 +263,7 @@ export default function DashboardPage() {
             />
             <KpiCard
               label="Avg. confidence"
-              value={fmtConfidence(safeTotals.avg_confidence)}
+              value={formatConfidence(safeTotals.avg_confidence)}
               deltaPct={safeTotals.confidence_delta_pct}
               spark={toSpark(sparklines?.confidence, { zeroIsMissing: true })}
               hasData={typeof safeTotals.avg_confidence === 'number' && safeTotals.avg_confidence > 0}
@@ -306,7 +310,7 @@ export default function DashboardPage() {
                   {' '}
                   {trend.activeDays.length === 1 ? (
                     <>
-                      all <span className="mono font-semibold text-text">{formatCount(trend.totalDetections)}</span> detection
+                      All <span className="mono font-semibold text-text">{formatCount(trend.totalDetections)}</span> detection
                       {trend.totalDetections === 1 ? '' : 's'} so far happened on{' '}
                       <span className="font-semibold text-text">{trend.activeDays[0].label}</span>.
                     </>
@@ -407,9 +411,22 @@ export default function DashboardPage() {
                 <h2 className="text-[13.5px] font-semibold">Recent analyses</h2>
                 <Link className="link" to="/history">View all →</Link>
               </div>
-              <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label="Recent analyses table">
+              <div
+                className={stacked ? '' : 'relative overflow-x-auto'}
+                {...(stacked ? {} : { tabIndex: 0, role: 'region', 'aria-label': 'Recent analyses table' })}
+              >
                 {recentList.length === 0 ? (
                   <div className="p-[18px] text-[12.5px] text-muted">No recent analyses.</div>
+                ) : stacked ? (
+                  <ul className="flex flex-col gap-3 p-3" aria-label="Recent analyses">
+                    {recentList.map((row) => (
+                      <AnalysisCard
+                        key={row.analysis_id}
+                        row={row}
+                        actions={<Link className="btn btn-ghost h-11 flex-1 justify-center" to={`/analysis/${row.analysis_id}`}>View</Link>}
+                      />
+                    ))}
+                  </ul>
                 ) : (
                   <table style={{ marginTop: '8px' }}>
                     <tbody>
@@ -437,7 +454,7 @@ export default function DashboardPage() {
                             </div>
                           </td>
                           <td className="mono">{isFinished(row) ? (row.total_vehicles ?? 0) : '—'}</td>
-                          <td className="mono">{isFinished(row) ? fmtConfidence(row.avg_confidence) : '—'}</td>
+                          <td className="mono">{isFinished(row) ? formatConfidence(row.avg_confidence) : '—'}</td>
                           <td><StatusBadge status={row.status} /></td>
                           <td>{isFinished(row) && row.overall_severity ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                           <td><Link className="link" to={`/analysis/${row.analysis_id}`}>View</Link></td>
@@ -464,7 +481,7 @@ export default function DashboardPage() {
                 {queueList.length === 0 ? (
                   <div className="text-[12.5px] text-muted">
                     Nothing processing right now.{' '}
-                    <Link className="link inline-flex items-center min-h-11 sm:min-h-0" to="/upload">Upload footage</Link>
+                    <Link className="link inline-flex items-center min-h-11 sm:min-h-0" to="/upload">Upload media</Link>
                   </div>
                 ) : (
                   queueList.map((item) => {

@@ -10,21 +10,13 @@ import TableScroll from '../components/ui/TableScroll'
 import useMediaQuery from '../hooks/useMediaQuery'
 import SeverityBadge from '../components/ui/SeverityBadge'
 import { pushToast } from '../features/ui/uiSlice'
+import { formatDateTime } from '../lib/format'
 
 function fmtBytes(bytes) {
   if (bytes === null || bytes === undefined) return '—'
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-function fmtDate(iso) {
-  if (!iso) return '—'
-  try {
-    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  } catch {
-    return iso
-  }
 }
 
 function shortId(id) {
@@ -119,7 +111,7 @@ export default function ReportsPage() {
                     ) : (
                       <div className="text-[13px] font-[550] truncate">{report.analysis?.media?.filename || 'Unknown source'}</div>
                     )}
-                    <div className="text-[11.5px] text-text-2">{fmtDate(report.generated_at)}</div>
+                    <div className="text-[11.5px] text-text-2">{formatDateTime(report.generated_at)}</div>
                     <div className="mono text-[11px] text-muted">#{shortId(report.report_id)}</div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -157,7 +149,7 @@ export default function ReportsPage() {
                       </div>
                       <div className="mono text-[11px] text-muted">#{shortId(report.report_id)}</div>
                     </td>
-                    <td className="text-text-2 whitespace-nowrap">{fmtDate(report.generated_at)}</td>
+                    <td className="text-text-2 whitespace-nowrap">{formatDateTime(report.generated_at)}</td>
                     <td className="mono">{report.page_count ?? '—'}</td>
                     <td className="mono">{fmtBytes(report.file_size_bytes)}</td>
                     <td>

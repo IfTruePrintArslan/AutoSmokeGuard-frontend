@@ -12,12 +12,14 @@ vi.mock('../../lib/api', async () => {
   return { ...actual, apiGet: vi.fn() }
 })
 
-function renderTopbar(path = '/dashboard') {
-  const store = configureStore({ reducer: { ui: uiReducer } })
+function renderTopbar(path = '/dashboard', analysisState, label) {
+  const store = configureStore({
+    reducer: analysisState ? { ui: uiReducer, analysis: () => analysisState } : { ui: uiReducer },
+  })
   return render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[path]}>
-        <Topbar />
+        <Topbar label={label} />
       </MemoryRouter>
     </Provider>
   )
@@ -37,14 +39,20 @@ describe('Topbar — breadcrumb title per route', () => {
   it.each([
     ['/dashboard', 'Dashboard'],
     ['/upload', 'Upload'],
-    ['/analysis', 'Live Analysis'],
-    ['/analysis/abc-123', 'Analysis details'],
+    ['/analysis', 'Analyses'],
+    ['/analysis/abc-123', 'Analysis'],
     ['/reports', 'Reports'],
     ['/history', 'History'],
     ['/settings', 'Settings'],
   ])('shows the right title at %s', (path, title) => {
     renderTopbar(path)
     expect(breadcrumbText()).toBe(title)
+  })
+
+  it('reads "Analyses / <filename>" on the detail page once the detail is loaded', () => {
+    renderTopbar('/analysis/abc-123', { detail: { byId: { 'abc-123': { media: { filename: 'clip.mp4' } } } } }, 'Analysis')
+    expect(breadcrumbText()).toBe('clip.mp4')
+    expect(screen.getByRole('link', { name: 'Analyses' })).toHaveAttribute('href', '/analysis')
   })
 
   it('shows the search placeholder copy that matches what the palette searches (filename only)', () => {
@@ -205,7 +213,7 @@ describe('Topbar — command palette search results (B-L4-5, B-L4-8)', () => {
     typeQuery(input, 'truck')
     await settle()
 
-    expect(screen.getByText('Search failed — try again.')).toBeInTheDocument()
+    expect(screen.getByText('Search failed. Try again.')).toBeInTheDocument()
     expect(screen.queryByText(/No matches/)).not.toBeInTheDocument()
   })
 

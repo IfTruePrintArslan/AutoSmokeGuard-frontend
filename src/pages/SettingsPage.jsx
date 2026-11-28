@@ -17,15 +17,7 @@ import {
 import { logout } from '../features/auth/authSlice'
 import { pushToast } from '../features/ui/uiSlice'
 import { fmtFixed } from '../lib/safe'
-
-function fmtDate(iso) {
-  if (!iso) return '—'
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'long' })
-  } catch {
-    return iso
-  }
-}
+import { formatDate, formatConfidence } from '../lib/format'
 
 // `model_metrics.*` comes straight out of the ML backend's `metrics.json` —
 // a file a concurrent retrain job can rewrite at any time, and nothing here
@@ -33,9 +25,7 @@ function fmtDate(iso) {
 // only guards `null`/`undefined`; a metric that came back as a STRING still
 // throws on `.toFixed()`, and with no guard here that throw has nothing but
 // the app-wide ErrorBoundary to catch it. Checked explicitly instead.
-function fmtMetric(v) {
-  return typeof v === 'number' && Number.isFinite(v) ? v.toFixed(2) : '—'
-}
+const fmtMetric = formatConfidence
 
 const FORMAT_LABELS = {
   allowed_image_formats: 'Allowed image formats',
@@ -424,7 +414,7 @@ export default function SettingsPage() {
               <button type="button" className="btn btn-ghost" onClick={handleSignOut}>Sign out</button>
             </div>
           </div>
-          <div className="text-[11.5px] text-muted">Member since {fmtDate(user?.created_at)}</div>
+          <div className="text-[11.5px] text-muted">Member since {formatDate(user?.created_at)}</div>
         </div>
       </div>
 
@@ -471,7 +461,7 @@ export default function SettingsPage() {
             className="mx-[18px] mt-4 rounded-[9px] border border-mod/30 bg-mod-bg px-3 py-2.5 text-[12px] text-mod"
           >
             Someone else changed these settings while you were editing. Saving now will only apply the
-            field{dirtyFieldCount === 1 ? '' : 's'} you changed here — everything else keeps their value.{' '}
+            field{dirtyFieldCount === 1 ? '' : 's'} you changed here. Everything else keeps its value.{' '}
             <button type="button" className="link" style={{ color: 'inherit' }} onClick={handleReset}>
               Discard my edits and reload the latest values
             </button>

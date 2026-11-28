@@ -9,4 +9,4 @@
 export const VEHICLE_DETECTIONS_LABEL = 'Vehicle detections'
 
 export const VEHICLE_DETECTIONS_TOOLTIP_TEXT =
-  'Counts vehicle detections across sampled frames, not unique vehicles — the same vehicle is typically detected in more than one frame. This number scales with the frame-sampling rate, so the same footage analyzed at a higher sample rate will report a larger figure.'
+  'Counts vehicle detections across sampled frames, not unique vehicles. The same vehicle is typically detected in more than one frame. This number scales with the frame-sampling rate, so the same footage analyzed at a higher sample rate will report a larger figure.'

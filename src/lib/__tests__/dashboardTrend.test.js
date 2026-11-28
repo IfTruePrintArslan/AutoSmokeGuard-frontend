@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { summarizeDetectionSeries, sparseWindow, MIN_TREND_DAYS } from '../dashboardTrend'
+import { summarizeDetectionSeries, sparseWindow, niceAxis, MIN_TREND_DAYS } from '../dashboardTrend'
 
 function day(label, detections, high = 0) {
   return { date: label, label, detections, high }
@@ -72,5 +72,16 @@ describe('sparseWindow', () => {
 
   it('tolerates non-arrays', () => {
     expect(sparseWindow('x')).toEqual([])
+  })
+})
+
+describe('niceAxis', () => {
+  it('rounds a raw max up to round ticks', () => {
+    expect(niceAxis(163013)).toMatchObject({ ticks: [0, 50000, 100000, 150000, 200000], max: 200000 })
+  })
+  it('handles small and empty series', () => {
+    expect(niceAxis(0)).toMatchObject({ ticks: [0, 1], max: 1 })
+    expect(niceAxis(7).max).toBeGreaterThanOrEqual(7)
+    expect(niceAxis(100).ticks).toEqual([0, 50, 100])
   })
 })

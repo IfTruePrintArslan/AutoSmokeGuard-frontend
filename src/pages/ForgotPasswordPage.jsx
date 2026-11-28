@@ -106,7 +106,7 @@ export default function ForgotPasswordPage() {
           {debugToken && (
             <div className="card p-[14px] mb-6 text-[12.5px]">
               <p className="text-text-2 mb-2">
-                Dev mode — no mail server is configured. Use this link to continue:
+                Dev mode: no mail server is configured. Use this link to continue:
               </p>
               <Link
                 to={`/reset-password?token=${encodeURIComponent(debugToken)}`}

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -149,7 +149,7 @@ describe('AnalysisPage detail view', () => {
 
     const bar = await screen.findByRole('progressbar')
     expect(bar).toHaveAttribute('aria-valuenow', '40')
-    expect(screen.getByText('clip.mp4')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
   })
 
   it('polls GET /api/status/{analysisId} directly on a cold load, so `stage` is shown', async () => {
@@ -499,7 +499,7 @@ describe('AnalysisDetailView layout and counts (B-L7-3/4, B-L3-7)', () => {
     expect(region).toHaveAttribute('tabindex', '0')
     expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument()
     expect(screen.getByText('smoke regions')).toBeInTheDocument()
-    expect(screen.getByTitle('clip.mp4')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'clip.mp4' })).toBeInTheDocument()
   })
 
   it('omits the timestamp column for still images', async () => {
@@ -623,7 +623,7 @@ describe('AnalysisDetailView failed panel', () => {
     })
     renderAnalysisDetail('a1')
     expect(await screen.findByText("The analysis couldn't finish.")).toBeInTheDocument()
-    expect(screen.getByText('highway-cam-07.mp4')).toBeInTheDocument()
+    expect(screen.getAllByText('highway-cam-07.mp4').length).toBeGreaterThan(0)
     expect(screen.getByText(/2026/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run again' })).toBeInTheDocument()
   })
@@ -844,5 +844,36 @@ describe('Analysis UX fixes', () => {
     expect(row).not.toHaveTextContent('0.00')
     expect(row).toHaveTextContent('Running')
     expect(screen.queryByText(/^Status:/)).not.toBeInTheDocument()
+  })
+})
+
+describe('AnalysisIndexView below sm (stacked cards)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.matchMedia = vi.fn().mockImplementation((q) => ({
+      matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {},
+    }))
+  })
+  afterEach(() => { delete window.matchMedia })
+
+  it('renders cards instead of a table, with placeholders for unfinished rows and a View link', async () => {
+    const rows = [
+      { analysis_id: 'd1', status: 'done', total_vehicles: 4, total_smoke: 1, avg_confidence: 0.9, overall_severity: 'low', media: { filename: 'done.mp4' } },
+      { analysis_id: 'q1', status: 'queued', media: { filename: 'waiting.mp4' } },
+    ]
+    api.apiGet.mockImplementation((path) => {
+      if (path.startsWith('/api/status/')) return Promise.resolve({ job_id: 'q1', analysis_id: 'q1', status: 'queued', progress: 0 })
+      return Promise.resolve({ count: 2, page: 1, pages: 1, page_size: 20, results: rows })
+    })
+    const { container } = renderAnalysisIndex({ analysis: preloadedAnalysisState() })
+    await screen.findByText('done.mp4')
+    expect(container.querySelector('table')).toBeNull()
+    const cards = screen.getByRole('list', { name: 'Recent analyses' }).querySelectorAll('li')
+    expect(cards).toHaveLength(2)
+    expect(cards[0]).toHaveTextContent('0.90')
+    expect(cards[1]).toHaveTextContent('waiting.mp4')
+    expect(cards[1].querySelectorAll('dd')[0]).toHaveTextContent('—')
+    expect(cards[1].querySelectorAll('dd')[1]).toHaveTextContent('—')
+    expect(screen.getAllByRole('link', { name: 'View' })[0]).toHaveAttribute('href', '/analysis/d1')
   })
 })

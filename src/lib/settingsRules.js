@@ -36,7 +36,7 @@ export function normalizeFormat(raw) {
 // Returns an error string for a (normalized) format token, or '' when valid.
 export function formatTokenError(token, whitelist) {
   if (!FORMAT_TOKEN_RE.test(token)) {
-    return `"${token}" is not a valid format — use letters/digits only, 2-5 characters, no spaces, dots or slashes.`
+    return `"${token}" is not a valid format. Use letters and digits only (2 to 5 characters, no spaces, dots or slashes).`
   }
   if (whitelist && !whitelist.includes(token)) {
     return `"${token}" is not supported. Supported: ${whitelist.join(', ')}.`

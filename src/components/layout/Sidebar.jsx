@@ -343,7 +343,7 @@ export default function Sidebar() {
           Upload
         </SideNavLink>
         <SideNavLink to="/analysis" icon={<IconAnalysis />} badge={activeCount > 0 ? `${activeCount} running` : undefined} onNavigate={closeNav} collapsed={collapsed}>
-          Live Analysis
+          Analyses
         </SideNavLink>
         <SideNavLink to="/reports" icon={<IconReports />} onNavigate={closeNav} collapsed={collapsed}>
           Reports

@@ -6,7 +6,7 @@ test.describe('Settings — read-only for a regular user', () => {
   test('the system section is read-only, with no Save button', async ({ page }) => {
     await page.goto('/settings')
 
-    await expect(page.getByText(/administrator access required/i)).toBeVisible()
+    await expect(page.getByText(/only administrators can change system settings/i)).toBeVisible()
     await expect(page.getByRole('button', { name: /save changes/i })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^reset$/i })).toHaveCount(0)
 
@@ -64,7 +64,7 @@ test.describe('Settings — admin', () => {
       if (req.method() === 'PATCH' && /\/api\/settings/.test(req.url())) patches.push(req.url())
     })
 
-    const lowSlider = page.getByRole('slider', { name: 'Severity — low max' })
+    const lowSlider = page.getByRole('slider', { name: 'Severity: low max' })
     await lowSlider.focus()
     await page.keyboard.press('End') // jump to max (1.00) — guaranteed >= moderate max
 
@@ -74,7 +74,7 @@ test.describe('Settings — admin', () => {
 
     // Nothing was persisted — reloading must show the original (valid) value, not 1.00.
     await page.reload()
-    const lowValueAfter = (await page.getByText('Severity — low max', { exact: true }).locator('xpath=..').locator('span.mono').textContent())?.trim()
+    const lowValueAfter = (await page.getByText('Severity: low max', { exact: true }).locator('xpath=..').locator('span.mono').textContent())?.trim()
     expect(lowValueAfter).not.toBe('1.00')
   })
 

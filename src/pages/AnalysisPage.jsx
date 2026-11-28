@@ -5,6 +5,9 @@ import { useDispatch, useSelector } from 'react-redux'
 import usePolling from '../hooks/usePolling'
 import useRefetchOnMediaError from '../hooks/useRefetchOnMediaError'
 import { asArray, finiteOr, fmtFixed } from '../lib/safe'
+import { formatDateTime, formatConfidence } from '../lib/format'
+import AnalysisCard from '../components/AnalysisCard'
+import useMediaQuery from '../hooks/useMediaQuery'
 import {
   pollStatus,
   syncActiveJobs,
@@ -59,7 +62,7 @@ function fmtSampleRate(rate) {
 }
 
 function pluralFrames(n) {
-  if (n === null || n === undefined) return '— frames processed'
+  if (n === null || n === undefined) return 'Frames processed: —'
   return `${n} ${n === 1 ? 'frame' : 'frames'} processed`
 }
 
@@ -69,15 +72,6 @@ function fmtSeconds(sec) {
   const m = Math.floor(total / 60)
   const s = total % 60
   return `${m}:${String(s).padStart(2, '0')}`
-}
-
-function fmtDate(iso) {
-  if (!iso) return '—'
-  try {
-    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-  } catch {
-    return iso
-  }
 }
 
 /* ───────────────────────── Elapsed timer ───────────────────────── */
@@ -171,6 +165,7 @@ function AnalysisIndexView() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const { items, status } = useSelector((s) => s.history)
+  const stacked = useMediaQuery('(max-width: 639px)')
   // Every active job gets its OWN poller (below) — without this, jobs
   // started/observed elsewhere in the SPA session sit in `polling` with no
   // live view ever refreshing their status, so a completed job's badge/entry
@@ -220,8 +215,8 @@ function AnalysisIndexView() {
 
       <div className="page-head">
         <div>
-          <h1>Live Analysis</h1>
-          <p>Monitor in-progress jobs and jump into recent results.</p>
+          <h1>Analyses</h1>
+          <p>Track running analyses and open past results.</p>
         </div>
       </div>
 
@@ -236,7 +231,7 @@ function AnalysisIndexView() {
       ) : !items.length && !inFlight.length ? (
         <EmptyState
           title="No analyses yet"
-          description="Upload traffic footage or stills to run your first smoke detection analysis."
+          description="Upload traffic media to run your first smoke detection analysis."
           action={
             <button type="button" className="btn btn-pri" onClick={() => navigate('/upload')}>
               Upload media
@@ -283,6 +278,21 @@ function AnalysisIndexView() {
               <div className="card-head">
                 <h2 className="text-[13.5px] font-semibold">Recent analyses</h2>
               </div>
+              {stacked ? (
+                <ul className="flex flex-col gap-3 p-3" aria-label="Recent analyses">
+                  {items.map((row) => (
+                    <AnalysisCard
+                      key={row.analysis_id}
+                      row={row}
+                      onClick={(e) => {
+                        if (e.defaultPrevented || e.target.closest('a, button, input, [role="button"]')) return
+                        navigate(`/analysis/${row.analysis_id}`)
+                      }}
+                      actions={<Link className="btn btn-ghost h-11 flex-1 justify-center" to={`/analysis/${row.analysis_id}`}>View</Link>}
+                    />
+                  ))}
+                </ul>
+              ) : (
               <div className="relative overflow-x-auto scroll-x-affordance" tabIndex={0} role="region" aria-label="Recent analyses table, scrollable">
                 <table>
                   <tbody>
@@ -314,7 +324,7 @@ function AnalysisIndexView() {
                           </div>
                         </td>
                         <td className="mono">{isFinished(row) ? (row.total_vehicles ?? '—') : '—'}</td>
-                        <td className="mono">{isFinished(row) ? fmtFixed(row.avg_confidence) : '—'}</td>
+                        <td className="mono">{isFinished(row) ? formatConfidence(row.avg_confidence) : '—'}</td>
                         <td><StatusBadge status={row.status} /></td>
                         <td>{isFinished(row) && row.overall_severity ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                         <td><Link className="link" to={`/analysis/${row.analysis_id}`}>View</Link></td>
@@ -323,6 +333,7 @@ function AnalysisIndexView() {
                   </tbody>
                 </table>
               </div>
+              )}
             </div>
           )}
         </div>
@@ -596,7 +607,7 @@ function AnalysisDetailView({ analysisId }) {
             >
               <span>
                 Losing the connection to check on this analysis{pollError?.detail ? ` (${pollError.detail})` : ''}.
-                It is still running on the server — this is just the status check.
+                It is still running on the server. Only the status check is affected.
               </span>
               <button
                 type="button"
@@ -630,7 +641,7 @@ function AnalysisDetailView({ analysisId }) {
           </div>
 
           <p className="text-[11.5px] text-muted mt-6 max-w-[340px]">
-            This runs in the background — you can leave this page and come back later, the analysis keeps processing.
+            This runs in the background. You can leave this page and come back later.
           </p>
         </div>
       </div>
@@ -652,7 +663,7 @@ function AnalysisDetailView({ analysisId }) {
         <h2 className="text-[15px] font-semibold">{failure.summary}</h2>
         <p className="text-[12.5px] text-text mt-1.5 max-w-full truncate" title={detail.media?.filename}>
           {detail.media?.filename || 'Unknown file'}
-          <span className="text-text-2"> · {fmtDate(job?.end_time || detail.end_time || detail.created_at)}</span>
+          <span className="text-text-2"> · {formatDateTime(job?.end_time || detail.end_time || detail.created_at)}</span>
         </p>
         <p className="text-[12.5px] text-text-2 mt-1.5 max-w-[420px]">{failure.reason}</p>
         {failure.technical && (
@@ -696,7 +707,7 @@ function AnalysisDetailView({ analysisId }) {
         <div className="card-head flex-wrap gap-3">
           <div className="min-w-0 max-w-full">
             <h2 className="truncate text-[13.5px] font-semibold" title={detail.media?.filename}>{detail.media?.filename}</h2>
-            <div className="sub">Analyzed {fmtDate(detail.end_time || detail.created_at)}</div>
+            <div className="sub">Analyzed {formatDateTime(detail.end_time || detail.created_at)}</div>
           </div>
           <div className="flex gap-2 shrink-0 whitespace-nowrap">
             {detail.report?.report_id ? (
@@ -756,7 +767,7 @@ function AnalysisDetailView({ analysisId }) {
         </div>
         {[
           ['Smoke regions', finiteOr(detail.total_smoke, smokeCount)],
-          ['Avg. confidence', fmtFixed(detail.avg_confidence)],
+          ['Avg. confidence', formatConfidence(detail.avg_confidence)],
           ...(isImage
             ? []
             : [
@@ -793,10 +804,10 @@ function AnalysisDetailView({ analysisId }) {
                     onChange={(e) => { setSeverityFilter(e.target.value); setTablePage(1) }}
                   >
                     <option value="all">All severities</option>
-                    <option value="high">High</option>
-                    <option value="moderate">Moderate</option>
                     <option value="low">Low</option>
-                    <option value="none">No smoke</option>
+                    <option value="moderate">Moderate</option>
+                    <option value="high">High</option>
+                    <option value="none">None</option>
                   </select>
                 </>
               )}
@@ -828,7 +839,7 @@ function AnalysisDetailView({ analysisId }) {
                       {!isImage && (
                         <td className="mono">{fmtFixed(v.timestamp_seconds, 1, 's')}</td>
                       )}
-                      <td className="mono">{fmtFixed(v.confidence)}</td>
+                      <td className="mono">{formatConfidence(v.confidence)}</td>
                       <td>{v.smoke ? <SeverityBadge severity={v.smoke.severity} /> : '—'}</td>
                       <td className="mono">{fmtFixed(v.smoke?.intensity)}</td>
                     </tr>
@@ -881,6 +892,7 @@ function AnalysisDetailView({ analysisId }) {
 export default function AnalysisPage() {
   const { analysisId } = useParams()
   const detailStatus = useSelector((s) => (analysisId ? s.analysis.polling[analysisId]?.status || s.analysis.detail.byId[analysisId]?.status : null))
+  const filename = useSelector((s) => (analysisId ? s.analysis.detail.byId[analysisId]?.media?.filename : null))
 
   if (!analysisId) return <AnalysisIndexView />
 
@@ -895,7 +907,7 @@ export default function AnalysisPage() {
       <div className="page-head flex-wrap gap-x-4 gap-y-2">
         <div className="min-w-0">
           <h1>Analysis</h1>
-          <p>{subtitle}</p>
+          <p className="truncate" title={filename || undefined}>{filename || subtitle}</p>
         </div>
         <Link className="link whitespace-nowrap" to="/analysis">← All analyses</Link>
       </div>

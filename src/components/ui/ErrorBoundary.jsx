@@ -53,7 +53,7 @@ export default class ErrorBoundary extends Component {
 
     const {
       title = 'Something went wrong',
-      description = 'This screen hit an unexpected error and could not be displayed. Your data is safe — reloading usually clears it.',
+      description = 'This screen hit an unexpected error and could not be displayed. Your data is safe. Reloading usually clears it.',
     } = this.props
 
     const message = error?.message || String(error)

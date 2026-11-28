@@ -80,7 +80,7 @@ function FileRow({ item, onRemove, onCancel, onRetry }) {
         {status === 'rejected' ? (
           <div className="flex items-center justify-between gap-2 mt-1">
             <div className="text-[11.5px] text-high truncate" title={item.error || ''}>
-              Rejected — {item.error}
+              Rejected: {item.error}
             </div>
             {canRetry && (
               <button type="button" className="link shrink-0" onClick={() => onRetry(item)}>
@@ -170,7 +170,7 @@ export default function UploadQueue({ className = '' }) {
       <div className="pt-2 pb-4 px-[18px] flex flex-col gap-4 overflow-y-auto flex-1">
         {items.length === 0 ? (
           <div className="flex-1 flex items-center justify-center text-[13px] text-muted py-10">
-            No files added yet.
+            No media added yet.
           </div>
         ) : (
           items.map((item) => (

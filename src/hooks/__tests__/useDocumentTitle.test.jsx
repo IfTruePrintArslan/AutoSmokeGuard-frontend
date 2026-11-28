@@ -22,7 +22,7 @@ function mount(path, tree) {
 describe('document.title per route (B-L7-9)', () => {
   it.each([
     ['/history', 'History · AutoSmokeGuard'],
-    ['/analysis/abc', 'Analysis details · AutoSmokeGuard'],
+    ['/analysis/abc', 'Analysis · AutoSmokeGuard'],
   ])('AppLayout sets the title at %s', (path, title) => {
     mount(
       path,

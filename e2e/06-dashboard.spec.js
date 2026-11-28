@@ -109,7 +109,7 @@ test.describe('Dashboard', () => {
     await seedSlowVideoAnalysis()
 
     const dashboardLink = page.getByRole('link', { name: 'Dashboard' })
-    const uploadLink = page.getByRole('link', { name: 'Upload' })
+    const uploadLink = page.getByRole('link', { name: 'Upload', exact: true })
 
     await expect
       .poll(

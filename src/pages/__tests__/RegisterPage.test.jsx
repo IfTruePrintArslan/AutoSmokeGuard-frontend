@@ -144,7 +144,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText('Confirm password'), 'Passw0rd123')
     await user.click(screen.getByRole('button', { name: /^create account$/i }))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Something went wrong on our side. Please try again.')
+    expect(alert).toHaveTextContent('Something went wrong on our side. Please try again in a moment.')
     await waitFor(() => expect(alert).toHaveFocus())
   })
 

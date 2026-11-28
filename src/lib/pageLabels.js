@@ -3,11 +3,11 @@ import { matchPath } from 'react-router-dom'
 const PAGE_LABELS = {
   '/dashboard': 'Dashboard',
   '/upload': 'Upload',
-  '/analysis': 'Live Analysis',
+  '/analysis': 'Analyses',
   '/reports': 'Reports',
   '/history': 'History',
   '/settings': 'Settings',
-  '/analysis/:analysisId': 'Analysis details',
+  '/analysis/:analysisId': 'Analysis',
 }
 
 // Resolves the breadcrumb label by matching the pathname against each

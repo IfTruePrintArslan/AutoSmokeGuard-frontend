@@ -139,7 +139,7 @@ describe('ResetPasswordPage', () => {
     await fillAndSubmit(user)
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Something went wrong on our side. Please try again.')
+    expect(alert).toHaveTextContent('Something went wrong on our side. Please try again in a moment.')
     expect(alert).not.toHaveTextContent(/boom/)
     await waitFor(() => expect(alert).toHaveFocus())
   })

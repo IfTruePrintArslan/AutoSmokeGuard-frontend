@@ -31,27 +31,30 @@ function ToastItem({ toast }) {
     mountedAt.current = Date.now()
   }, [])
 
+  // Errors stay until dismissed (the close button); success/info auto-dismiss.
+  const sticky = toast.variant === 'error'
+
   useEffect(() => {
-    if (paused) return undefined
+    if (paused || sticky) return undefined
     const startedAt = Date.now()
     const id = setTimeout(() => dispatch(dismissToast(toast.id)), remaining.current)
     return () => {
       clearTimeout(id)
       remaining.current = Math.max(remaining.current - (Date.now() - startedAt), 1000)
     }
-  }, [toast.id, paused, dispatch])
+  }, [toast.id, paused, sticky, dispatch])
 
   useEffect(() => {
     if (pathname === originPath) return
     if (Date.now() - mountedAt.current < NAV_GRACE_MS) setOriginPath(pathname)
-    else dispatch(dismissToast(toast.id))
-  }, [pathname, originPath, toast.id, dispatch])
+    else if (!sticky) dispatch(dismissToast(toast.id))
+  }, [pathname, originPath, toast.id, sticky, dispatch])
 
   const sync = () => setPaused(hovered.current || focused.current)
 
   return (
     <div
-      role="status"
+      role={sticky ? 'alert' : 'status'}
       onMouseEnter={() => { hovered.current = true; sync() }}
       onMouseLeave={() => { hovered.current = false; sync() }}
       onFocus={() => { focused.current = true; sync() }}
@@ -62,7 +65,7 @@ function ToastItem({ toast }) {
       <button
         type="button"
         aria-label="Dismiss notification"
-        className="text-muted hover:text-text bg-transparent border-none cursor-pointer text-[16px] leading-none"
+        className="text-muted hover:text-text bg-transparent border-none cursor-pointer text-[16px] leading-none -my-2 -mr-2 w-11 h-11 min-[769px]:w-8 min-[769px]:h-8 flex items-center justify-center rounded-[7px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#fafafa]"
         onClick={() => dispatch(dismissToast(toast.id))}
       >
         ×

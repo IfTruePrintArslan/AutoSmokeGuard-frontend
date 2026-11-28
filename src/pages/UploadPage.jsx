@@ -45,7 +45,7 @@ function fmtLimit(mb) {
 
 function validateFile(file, { formats, maxBytes, maxMb }) {
   const ext = fileExt(file.name)
-  if (!formats.includes(ext)) return 'Unsupported file type'
+  if (!formats.includes(ext)) return 'Unsupported media type'
   if (file.size > maxBytes) return `Exceeds ${fmtLimit(maxMb)} limit`
   return null
 }
@@ -163,7 +163,7 @@ export default function UploadPage() {
                 progress: 0,
                 status: 'rejected',
                 sub: '',
-                error: 'Duplicate — a file with this name and size is already in the queue.',
+                error: 'This file is already in the queue (same name and size).',
                 media_id: null,
               },
             ])
@@ -215,12 +215,12 @@ export default function UploadPage() {
 
       if (skippedNames.length === 1) {
         dispatch(pushToast({
-          message: `Skipped "${skippedNames[0]}" — a file with the same name and size is already in the queue.`,
+          message: `Skipped "${skippedNames[0]}" because it is already in the queue (same name and size).`,
           variant: 'error',
         }))
       } else if (skippedNames.length > 1) {
         dispatch(pushToast({
-          message: `Skipped ${skippedNames.length} files already in the queue (same name and size).`,
+          message: `Skipped ${skippedNames.length} ${skippedNames.length === 1 ? 'file' : 'files'} already in the queue (same name and size).`,
           variant: 'error',
         }))
       }
@@ -274,7 +274,7 @@ export default function UploadPage() {
       ]
       if (openIds.length === 1) {
         if (alreadyRunning.length === 1 && succeeded.length === 0) {
-          dispatch(pushToast({ message: 'Already being analyzed — opening the running analysis.', variant: 'info' }))
+          dispatch(pushToast({ message: 'Already being analyzed. Opening the running analysis.', variant: 'info' }))
         }
         navigate(`/analysis/${openIds[0]}`)
       } else if (openIds.length > 1) {
@@ -298,7 +298,7 @@ export default function UploadPage() {
       <div className="page-head">
         <div>
           <h1>Upload media</h1>
-          <p>Add traffic footage or stills for emission analysis.</p>
+          <p>Add traffic videos or images for emission analysis.</p>
         </div>
         <div style={{ display: 'flex', gap: '10px' }} />
       </div>
@@ -321,8 +321,8 @@ export default function UploadPage() {
         <div className="flex flex-col min-h-0">
           {limitsUnknown && (
             <div role="alert" className="card mb-4 px-4 py-3 text-[12px] text-mod border border-mod/30 bg-mod-bg">
-              Upload limits could not be loaded{liveSettingsError ? ` (${liveSettingsError})` : ''} — showing a
-              conservative {fmtLimit(FALLBACK_MAX_MB)} estimate until this is confirmed. Large files may still be
+              Upload limits could not be loaded{liveSettingsError ? ` (${liveSettingsError})` : ''}. Showing a
+              conservative {fmtLimit(FALLBACK_MAX_MB)} estimate until this is confirmed. Large media may still be
               rejected by the server.{' '}
               <button type="button" className="link" style={{ color: 'inherit' }} onClick={() => dispatch(fetchSettings())}>
                 Retry
@@ -332,7 +332,7 @@ export default function UploadPage() {
 
           {/* Dropzone */}
           {/* Non-interactive group: the only focusable control inside is the
-              "browse files" button, so there are no nested interactive controls.
+              "browse media" button, so there are no nested interactive controls.
               The click handler is a pointer convenience; keyboard users use the button. */}
           <div
             className="card p-2.5 cursor-pointer"
@@ -353,7 +353,7 @@ export default function UploadPage() {
               <div className="w-[58px] h-[58px] rounded-[16px] bg-accent-glow text-accent flex items-center justify-center mb-[18px] shadow-[0_0_0_8px_rgba(255,255,255,0.05)]">
                 <IconUpload />
               </div>
-              <h2 className="text-[16.5px] font-[620]">{isTouch ? 'Tap to choose files' : 'Drag & drop traffic footage'}</h2>
+              <h2 className="text-[16.5px] font-[620]">{isTouch ? 'Tap to choose media' : 'Drag & drop traffic media'}</h2>
               <p className="text-[13px] text-text-2 mt-[7px]">
                 or{' '}
                 <button
@@ -361,7 +361,7 @@ export default function UploadPage() {
                   className="link"
                   onClick={(e) => { e.stopPropagation(); openPicker() }}
                 >
-                  browse files
+                  browse media
                 </button>{' '}
                 {isTouch ? 'from your device' : 'from your computer'}
               </p>
@@ -426,7 +426,7 @@ export default function UploadPage() {
               </div>
               <p className="text-[11px] text-muted mt-1.5">
                 Stricter requires higher-confidence, more visually distinct smoke before flagging a
-                detection — fewer results, fewer false positives.
+                detection. You get fewer results and fewer false positives.
               </p>
             </div>
 
