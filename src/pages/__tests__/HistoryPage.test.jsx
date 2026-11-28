@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import HistoryPage from '../HistoryPage'
 import historyReducer, { setPage, setFilter } from '../../features/history/historySlice'
 import * as api from '../../lib/api'
@@ -134,6 +134,32 @@ describe('HistoryPage', () => {
     // The search box must reflect the hydrated value too — proof this came
     // from the URL, not just the (empty) default filter state.
     expect(screen.getByLabelText('Search')).toHaveValue('traffic')
+  })
+
+  it('sends tz_offset with date filters but never writes it to the page URL', async () => {
+    vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-300)
+    api.apiGet.mockResolvedValue({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
+    let search = ''
+    function Probe() {
+      search = useLocation().search
+      return null
+    }
+    const store = configureStore({ reducer: { history: historyReducer } })
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/history?date_from=2026-03-01']}>
+          <HistoryPage />
+          <Probe />
+        </MemoryRouter>
+      </Provider>
+    )
+    await waitFor(() => expect(api.apiGet).toHaveBeenCalled())
+    const [calledPath] = api.apiGet.mock.calls[api.apiGet.mock.calls.length - 1]
+    expect(calledPath).toContain('date_from=2026-03-01')
+    expect(calledPath).toContain('tz_offset=300')
+    expect(search).toContain('date_from=2026-03-01')
+    expect(search).not.toContain('tz_offset')
+    vi.restoreAllMocks()
   })
 
   it('refetches when a filter (debounced search) changes', async () => {
