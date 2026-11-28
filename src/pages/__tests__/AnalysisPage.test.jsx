@@ -162,7 +162,7 @@ describe('AnalysisPage detail view', () => {
       if (path === '/api/status/a1') {
         return Promise.resolve({
           job_id: 'a1', analysis_id: 'a1', status: 'running', progress: 55,
-          stage: 'segmenting frames', started_at: '2026-01-01T00:00:00Z', ended_at: null,
+          stage: 'segmenting', started_at: '2026-01-01T00:00:00Z', ended_at: null,
           error_message: '', report_id: null,
           total_vehicles: 0, total_smoke: 0, overall_severity: null,
         })
@@ -172,7 +172,7 @@ describe('AnalysisPage detail view', () => {
 
     renderAnalysisDetail('a1')
 
-    expect(await screen.findByText(/segmenting frames/i)).toBeInTheDocument()
+    expect(await screen.findByText('Segmenting smoke…')).toBeInTheDocument()
     expect(api.apiGet).toHaveBeenCalledWith('/api/status/a1')
   })
 
@@ -192,7 +192,7 @@ describe('AnalysisPage detail view', () => {
         if (statusCalls === 1) {
           return Promise.resolve({
             job_id: 'a1', analysis_id: 'a1', status: 'running', progress: 40,
-            stage: 'segmenting frames', started_at: '2026-01-01T00:00:00Z', ended_at: null,
+            stage: 'segmenting', started_at: '2026-01-01T00:00:00Z', ended_at: null,
             error_message: '', report_id: null,
             total_vehicles: 0, total_smoke: 0, overall_severity: null,
           })
@@ -428,7 +428,7 @@ describe('AnalysisIndexView polling (D4)', () => {
     // this, so its status/progress/badge count went stale forever.
     api.apiGet.mockImplementation((path) => {
       if (path === '/api/status/j1') {
-        return Promise.resolve({ job_id: 'j1', analysis_id: 'j1', status: 'running', progress: 20, stage: 'segmenting frames' })
+        return Promise.resolve({ job_id: 'j1', analysis_id: 'j1', status: 'running', progress: 20, stage: 'segmenting' })
       }
       return Promise.resolve({ count: 0, page: 1, pages: 1, page_size: 20, results: [] })
     })
@@ -440,7 +440,7 @@ describe('AnalysisIndexView polling (D4)', () => {
     })
 
     await waitFor(() => expect(api.apiGet).toHaveBeenCalledWith('/api/status/j1'))
-    expect(await screen.findByText(/segmenting frames/i)).toBeInTheDocument()
+    expect(await screen.findByText(/segmenting smoke/i)).toBeInTheDocument()
   })
 })
 
@@ -458,7 +458,7 @@ describe('AnalysisIndexView server sync (B-L3-1/2/3)', () => {
     }
     api.apiGet.mockImplementation((path) => {
       if (path.startsWith('/api/status/')) {
-        return Promise.resolve({ job_id: 'srv1', analysis_id: 'srv1', status: 'running', progress: 35, stage: 'segmenting frames' })
+        return Promise.resolve({ job_id: 'srv1', analysis_id: 'srv1', status: 'running', progress: 35, stage: 'segmenting' })
       }
       return Promise.resolve({ count: 1, page: 1, pages: 1, page_size: 20, results: [row] })
     })
@@ -497,7 +497,7 @@ describe('AnalysisDetailView layout and counts (B-L7-3/4, B-L3-7)', () => {
     renderAnalysisDetail('a1')
     const region = await screen.findByRole('region', { name: /detections table/i })
     expect(region).toHaveAttribute('tabindex', '0')
-    expect(screen.getByText('1 vehicle detection')).toBeInTheDocument()
+    expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument()
     expect(screen.getByText('smoke regions')).toBeInTheDocument()
     expect(screen.getByTitle('clip.mp4')).toBeInTheDocument()
   })
@@ -541,7 +541,7 @@ describe('AnalysisDetailView failed panel', () => {
       end_time: '2026-01-02T10:30:00Z',
     })
     renderAnalysisDetail('a1')
-    expect(await screen.findByText('Analysis failed')).toBeInTheDocument()
+    expect(await screen.findByText("The analysis couldn't finish.")).toBeInTheDocument()
     expect(screen.getByText('highway-cam-07.mp4')).toBeInTheDocument()
     expect(screen.getByText(/2026/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run again' })).toBeInTheDocument()
@@ -622,7 +622,7 @@ describe('AnalysisDetailView recoverable connection state (D2)', () => {
     await screen.findByRole('progressbar')
 
     livePoll(store, 45, 'segmenting')
-    expect(await screen.findByText('segmenting…')).toBeInTheDocument()
+    expect(await screen.findByText('Segmenting smoke…')).toBeInTheDocument()
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45')
 
     failPolls(store)
@@ -632,7 +632,7 @@ describe('AnalysisDetailView recoverable connection state (D2)', () => {
     dispatchIn(store, { type: 'analysis/pollStatus/pending', meta: { arg: 'a1' } })
 
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45')
-    expect(screen.getByText('segmenting…')).toBeInTheDocument()
+    expect(screen.getByText('Segmenting smoke…')).toBeInTheDocument()
     expect(screen.queryByText('Processing…')).not.toBeInTheDocument()
 
     livePoll(store, 50, 'segmenting')
@@ -645,7 +645,7 @@ describe('AnalysisDetailView recoverable connection state (D2)', () => {
     await screen.findByRole('progressbar')
 
     livePoll(store, 45, 'segmenting')
-    await screen.findByText('segmenting…')
+    await screen.findByText('Segmenting smoke…')
 
     // The tracked entry is dropped while the job is still running. The bar
     // must keep the last live reading, not runningDetail.progress (40) and
@@ -653,7 +653,7 @@ describe('AnalysisDetailView recoverable connection state (D2)', () => {
     dispatchIn(store, { type: 'analysis/clearPolling', payload: 'a1' })
 
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45')
-    expect(screen.getByText('segmenting…')).toBeInTheDocument()
+    expect(screen.getByText('Segmenting smoke…')).toBeInTheDocument()
   })
 })
 
@@ -679,8 +679,89 @@ describe('AnalysisDetailView load failures', () => {
 
     renderAnalysisDetail('a1')
 
-    expect(await screen.findByText('Server exploded.')).toBeInTheDocument()
+    expect(await screen.findByText("We couldn't load this analysis. Check your connection and try again.")).toBeInTheDocument()
     expect(screen.queryByText('Analysis not found')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+  })
+})
+
+describe('Analysis UX fixes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const manyVehicles = Array.from({ length: 60 }, (_, i) => ({
+    vehicle_id: `v${i}`,
+    vehicle_type: 'car',
+    bounding_box: { x: 0, y: 0, w: 1, h: 1 },
+    confidence: 0.9,
+    frame_number: i,
+    timestamp_seconds: i,
+    smoke: i % 2 ? { smoke_id: `s${i}`, severity: 'high', intensity: 0.5 } : null,
+  }))
+
+  it('paginates the detections table with a count and a severity filter', async () => {
+    api.apiGet.mockResolvedValue({ ...doneDetail, total_vehicles: 60, vehicles: manyVehicles })
+    renderAnalysisDetail('a1')
+    expect(await screen.findByText('Showing 1–25 of 60')).toBeInTheDocument()
+    expect(screen.getAllByRole('row')).toHaveLength(26)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('Showing 26–50 of 60')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Filter detections by severity'), { target: { value: 'high' } })
+    expect(screen.getByText('Showing 1–25 of 30')).toBeInTheDocument()
+  })
+
+  it('pluralises frames and hides frame/duration cards for stills', async () => {
+    api.apiGet.mockResolvedValue({ ...doneDetail, frames_processed: 1 })
+    const { unmount } = renderAnalysisDetail('a1')
+    expect(await screen.findByText(/1 frame processed/)).toBeInTheDocument()
+    unmount()
+    api.apiGet.mockResolvedValue({ ...doneDetail, media: { ...doneDetail.media, media_type: 'image' } })
+    renderAnalysisDetail('a1')
+    await screen.findByText('Overall severity')
+    expect(screen.queryByText('Processing time')).not.toBeInTheDocument()
+    expect(screen.queryByText('Frames processed')).not.toBeInTheDocument()
+  })
+
+  it('shows a friendly failure with raw details in a disclosure', async () => {
+    api.apiGet.mockResolvedValue({ ...runningDetail, status: 'failed', error_message: 'RuntimeError: CUDA out of memory.' })
+    renderAnalysisDetail('a1')
+    expect(await screen.findByText("The analysis couldn't finish.")).toBeInTheDocument()
+    expect(screen.getByText(/ran out of memory/)).toBeInTheDocument()
+    expect(screen.getByText('Technical details')).toBeInTheDocument()
+    expect(screen.getByText('RuntimeError: CUDA out of memory.').closest('details')).not.toBeNull()
+  })
+
+  it('shows the staged pipeline for a running analysis and no Cancel button', async () => {
+    api.apiGet.mockImplementation((path) =>
+      path.startsWith('/api/status/')
+        ? Promise.resolve({ job_id: 'a1', analysis_id: 'a1', status: 'running', progress: 50, stage: 'segmenting' })
+        : Promise.resolve({ ...runningDetail, media: { ...runningDetail.media, media_type: 'image', url: '/media/x.jpg' } })
+    )
+    renderAnalysisDetail('a1')
+    const steps = await screen.findByRole('list', { name: 'Analysis steps' })
+    expect(steps.querySelector('[aria-current="step"]')).toHaveTextContent('Segmenting smoke')
+    expect(screen.queryByRole('button', { name: /cancel/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /Preview of clip.mp4/ })).toBeInTheDocument()
+  })
+
+  it('list: in-flight rows show dashes and a status pill, no raw status line', async () => {
+    api.apiGet.mockImplementation((path) =>
+      path.startsWith('/api/history')
+        ? Promise.resolve({
+            count: 1, page: 1, pages: 1, page_size: 20,
+            results: [{
+              analysis_id: 'r1', media: { filename: 'busy.mp4' }, status: 'running',
+              total_vehicles: 0, avg_confidence: 0, overall_severity: null, preview_url: null,
+            }],
+          })
+        : Promise.resolve({ count: 0, page: 1, pages: 1, page_size: 20, results: [] })
+    )
+    renderAnalysisIndex()
+    await screen.findAllByText('busy.mp4')
+    const row = screen.getAllByText('busy.mp4').map((e) => e.closest('tr')).find(Boolean)
+    expect(row).not.toHaveTextContent('0.00')
+    expect(row).toHaveTextContent('Running')
+    expect(screen.queryByText(/^Status:/)).not.toBeInTheDocument()
   })
 })
