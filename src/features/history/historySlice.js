@@ -44,6 +44,16 @@ function isPageOutOfRange(payload) {
   return payload?.status === 404 || payload?.code === 'not_found'
 }
 
+// Minutes EAST of UTC for the local calendar date `ymd` (YYYY-MM-DD), taken
+// at local midnight of that date so DST transitions resolve per-date. This is
+// a derived request parameter, never user state (and never goes in the URL).
+export function tzOffsetForDate(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '')
+  if (!m) return null
+  const offset = -new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTimezoneOffset()
+  return Number.isFinite(offset) ? offset : null
+}
+
 export const fetchHistory = createAsyncThunk(
   'history/fetchHistory',
   async (params = {}, { rejectWithValue }) => {
@@ -52,6 +62,10 @@ export const fetchHistory = createAsyncThunk(
       Object.entries(params).forEach(([key, value]) => {
         if (value !== undefined && value !== null && value !== '') query.set(key, value)
       })
+      // The backend interprets date_from/date_to as local calendar dates;
+      // tell it which timezone (date_from's wins if both are set).
+      const tz = tzOffsetForDate(params.date_from) ?? tzOffsetForDate(params.date_to)
+      if (tz !== null) query.set('tz_offset', String(tz))
       const qs = query.toString()
       return await apiGet(`/api/history${qs ? `?${qs}` : ''}`)
     } catch (err) {
