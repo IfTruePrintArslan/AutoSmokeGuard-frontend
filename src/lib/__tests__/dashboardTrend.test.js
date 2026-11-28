@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { summarizeDetectionSeries, MIN_TREND_DAYS } from '../dashboardTrend'
+import { summarizeDetectionSeries, sparseWindow, MIN_TREND_DAYS } from '../dashboardTrend'
 
 function day(label, detections, high = 0) {
   return { date: label, label, detections, high }
@@ -49,5 +49,28 @@ describe('summarizeDetectionSeries', () => {
     ])
     expect(shortWindow.isSparse).toBe(true)
     expect(longWindow.isSparse).toBe(true)
+  })
+})
+
+describe('sparseWindow', () => {
+  const mk = (n, idx) => Array.from({ length: n }, (_, i) => day(`d${i}`, i === idx ? 5 : 0))
+
+  it('narrows a zero-filled 30-day series to a window around the active day', () => {
+    const w = sparseWindow(mk(30, 29))
+    expect(w.length).toBeLessThanOrEqual(7)
+    expect(w.some((d) => d.detections > 0)).toBe(true)
+    expect(w[w.length - 1].label).toBe('d29')
+  })
+
+  it('centres the window when the active day is mid-series', () => {
+    expect(sparseWindow(mk(30, 15)).map((d) => d.label)).toEqual(['d12', 'd13', 'd14', 'd15', 'd16', 'd17', 'd18'])
+  })
+
+  it('returns a one-point series unchanged', () => {
+    expect(sparseWindow(mk(1, 0))).toHaveLength(1)
+  })
+
+  it('tolerates non-arrays', () => {
+    expect(sparseWindow('x')).toEqual([])
   })
 })

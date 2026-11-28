@@ -197,7 +197,7 @@ export const syncActiveJobs = createAsyncThunk(
   async (_arg, { rejectWithValue }) => {
     try {
       const res = await apiGet(`/api/history?page=1&page_size=${SYNC_PAGE_SIZE}&ordering=-created_at`)
-      return res?.results ?? []
+      return Array.isArray(res?.results) ? res.results : []
     } catch (err) {
       return rejectWithValue(extractRejection(err))
     }
@@ -283,7 +283,8 @@ const analysisSlice = createSlice({
       // syncActiveJobs: promote server-side queued/running/pending rows into
       // `polling`; retire tracked entries the server says already finished.
       .addCase(syncActiveJobs.fulfilled, (state, action) => {
-        for (const row of action.payload) {
+        for (const row of Array.isArray(action.payload) ? action.payload : []) {
+          if (!row || typeof row !== 'object') continue
           const id = row?.analysis_id ?? row?.job_id
           if (!id) continue
           const filename = row.media?.filename
@@ -357,6 +358,14 @@ const analysisSlice = createSlice({
         state.detail.notFound = false
       })
       .addCase(fetchAnalysis.fulfilled, (state, action) => {
+        // A body without an analysis id (null, array, wrong shape) is a
+        // contract violation: surface a load error instead of storing junk.
+        if (!action.payload || typeof action.payload !== 'object' || Array.isArray(action.payload) || !action.payload.analysis_id) {
+          state.detail.status = 'rejected'
+          state.detail.error = 'Unexpected response while loading this analysis.'
+          state.detail.notFound = false
+          return
+        }
         state.detail.status = 'fulfilled'
         state.detail.byId[action.payload.analysis_id] = action.payload
         // The authoritative detail supersedes the live snapshot: once it

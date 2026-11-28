@@ -1,5 +1,6 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
 import { apiGet, apiPatch, ApiError } from '../../lib/api'
+import { RULES } from '../../lib/settingsRules'
 
 const initialState = {
   data: null, // SettingsObj
@@ -9,6 +10,26 @@ const initialState = {
   saveStatus: 'idle',
   // Server's current SettingsObj after a 409 settings_conflict, else null.
   conflict: null,
+}
+
+// Coerce the parts of a SettingsObj the page iterates over, so a wrong-typed
+// body (string instead of array, junk runtime block) can't throw at render.
+function normalizeSettings(raw) {
+  const strings = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [])
+  const numbers = {}
+  for (const [key, rule] of Object.entries(RULES)) {
+    const n = typeof raw[key] === 'string' && raw[key].trim() !== '' ? Number(raw[key]) : raw[key]
+    // Non-numeric values fall back to the lower bound so sliders/inputs
+    // always receive a finite number.
+    numbers[key] = typeof n === 'number' && Number.isFinite(n) ? n : rule.min
+  }
+  return {
+    ...raw,
+    ...numbers,
+    allowed_image_formats: strings(raw.allowed_image_formats),
+    allowed_video_formats: strings(raw.allowed_video_formats),
+    runtime: raw.runtime && typeof raw.runtime === 'object' && !Array.isArray(raw.runtime) ? raw.runtime : null,
+  }
 }
 
 function extractRejection(err) {
@@ -70,8 +91,13 @@ const settingsSlice = createSlice({
         state.error = null
       })
       .addCase(fetchSettings.fulfilled, (state, action) => {
+        if (!action.payload || typeof action.payload !== 'object' || Array.isArray(action.payload)) {
+          state.status = 'rejected'
+          state.error = 'Unexpected response while loading settings.'
+          return
+        }
         state.status = 'fulfilled'
-        state.data = action.payload
+        state.data = normalizeSettings(action.payload)
       })
       .addCase(fetchSettings.rejected, (state, action) => {
         state.status = 'rejected'
@@ -85,12 +111,12 @@ const settingsSlice = createSlice({
       })
       .addCase(saveSettings.fulfilled, (state, action) => {
         state.saveStatus = 'fulfilled'
-        state.data = action.payload
+        state.data = action.payload && typeof action.payload === 'object' && !Array.isArray(action.payload) ? normalizeSettings(action.payload) : state.data
       })
       .addCase(saveSettings.rejected, (state, action) => {
         state.saveStatus = 'rejected'
         if (action.payload?.code === 'settings_conflict' && action.payload.current) {
-          state.conflict = action.payload.current
+          state.conflict = typeof action.payload.current === 'object' ? normalizeSettings(action.payload.current) : null
           state.error = null
           state.fieldErrors = {}
           return

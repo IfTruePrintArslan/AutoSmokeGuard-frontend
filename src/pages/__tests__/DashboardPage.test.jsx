@@ -326,5 +326,18 @@ describe('DashboardPage', () => {
       expect(screen.getByText('1 vehicle detection')).toBeInTheDocument()
       expect(screen.getByText('3 with high-severity smoke')).toBeInTheDocument()
     })
+
+    it('plots a single active day as a visible-axis window, not a 30-slot hairline', async () => {
+      const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        width: 600, height: 300, top: 0, left: 0, right: 600, bottom: 300, x: 0, y: 0, toJSON() {},
+      })
+      const zeroFilled = Array.from({ length: 30 }, (_, i) => day(String(i + 1).padStart(2, '0'), i === 29 ? 7 : 0, i === 29 ? 3 : 0))
+      api.apiGet.mockResolvedValue(baseStats({ detections_over_time: zeroFilled }))
+      const { container } = renderDashboard()
+      await screen.findByText('Total analyses')
+      expect(container.querySelectorAll('.recharts-xAxis .recharts-cartesian-axis-tick').length).toBeLessThanOrEqual(7)
+      expect(container.querySelector('.recharts-xAxis')).not.toBeNull()
+      rect.mockRestore()
+    })
   })
 })
