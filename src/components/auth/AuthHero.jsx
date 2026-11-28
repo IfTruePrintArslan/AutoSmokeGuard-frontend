@@ -2,7 +2,7 @@
 
 export default function AuthHero() {
   return (
-    <div
+    <aside
       className="hidden md:flex w-full md:w-[54%] py-12 px-14 flex-col relative overflow-hidden text-white border-r border-line"
       style={{
         background:
@@ -24,10 +24,10 @@ export default function AuthHero() {
 
       {/* Hero copy + detection preview card */}
       <div className="my-auto max-w-[520px]">
-        <h2 className="text-[34px] font-[680] tracking-[-0.03em] leading-[1.18]">
+        <p className="text-[34px] font-[680] tracking-[-0.03em] leading-[1.18]">
           Vehicle smoke detection,<br />
           automated end to end.
-        </h2>
+        </p>
         <p className="text-[#a3a3a3] text-[14.5px] leading-[1.65] mt-4 mb-[30px] max-w-[460px]">
           Upload traffic footage and get severity-graded emission reports powered by
           deep-learning vehicle detection and smoke segmentation.
@@ -74,6 +74,6 @@ export default function AuthHero() {
           <span className="text-[12px] text-[#8a8a8a]">avg. processing</span>
         </div>
       </div>
-    </div>
+    </aside>
   )
 }
