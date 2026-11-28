@@ -111,7 +111,7 @@ svg text {
   .card-head {
     @apply flex items-center justify-between pt-4 px-[18px];
   }
-  .card-head h3 {
+  .card-head :is(h2, h3) {
     @apply text-[13.5px] font-semibold;
   }
   .card-head .sub {

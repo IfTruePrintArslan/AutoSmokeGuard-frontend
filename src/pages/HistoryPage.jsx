@@ -368,7 +368,7 @@ export default function HistoryPage() {
       ) : (
         <div className="card overflow-hidden">
           <div
-            className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text-3"
+            className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text-3"
             style={SCROLL_SHADOW_STYLE}
             role="region"
             aria-label="Analysis history table"
