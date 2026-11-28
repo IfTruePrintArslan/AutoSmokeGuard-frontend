@@ -10,6 +10,29 @@ export function isThrottled(payload) {
   return payload?.code === 'throttled' || payload?.status === 429
 }
 
+// DRF's throttle detail carries the wait: "... Expected available in 3447 seconds."
+// (the same number as the Retry-After header). Returns seconds or null.
+export function throttleSeconds(payload) {
+  const m = /available in (\d+) seconds?/i.exec(payload?.detail || '')
+  return m ? Number(m[1]) : null
+}
+
+// "about a minute" / "about 55 minutes" / "about 2 hours" for a wait in seconds.
+export function formatWait(seconds) {
+  if (seconds <= 90) return 'about a minute'
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `about ${minutes} minutes`
+  const hours = Math.round(seconds / 3600)
+  return hours <= 1 ? 'about an hour' : `about ${hours} hours`
+}
+
+// Friendly throttle message with an accurate wait (hourly limits are not "a minute").
+export function throttleMessage(lead, payload) {
+  const seconds = throttleSeconds(payload)
+  const wait = seconds == null ? 'a little while' : formatWait(seconds)
+  return `${lead} Please wait ${wait} and try again.`
+}
+
 // Splits a rejected-thunk payload ({ detail, code, status, errors }) into
 // field-level errors that match a form's known field names and a leftover
 // inline message for anything the form doesn't render a dedicated slot for.

@@ -59,4 +59,16 @@ describe('ForgotPasswordPage', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/too many requests/i)
   })
+
+  it('autofocuses the email field and states an accurate hourly wait', async () => {
+    api.apiPost.mockRejectedValueOnce(
+      new api.ApiError({ status: 429, code: 'throttled', detail: 'Request was throttled. Expected available in 3300 seconds.' })
+    )
+    const user = userEvent.setup()
+    renderForgotPasswordPage()
+    expect(screen.getByLabelText('Email')).toHaveFocus()
+    await user.type(screen.getByLabelText('Email'), 'hamza@transport.gov.pk')
+    await user.click(screen.getByRole('button', { name: /send reset link/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/about 55 minutes/i)
+  })
 })

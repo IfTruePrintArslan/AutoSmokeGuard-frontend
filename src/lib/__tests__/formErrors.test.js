@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isThrottled, splitServerErrors } from '../formErrors'
+import { isThrottled, splitServerErrors, throttleMessage, formatWait } from '../formErrors'
 
 describe('isThrottled', () => {
   it('is true for DRF\'s throttled code', () => {
@@ -64,5 +64,22 @@ describe('splitServerErrors — throttled requests', () => {
     )
     expect(fieldErrors.password).toBe('Incorrect password.')
     expect(inlineError).toBe('')
+  })
+
+  it('phrases an hourly throttle accurately from the detail seconds', () => {
+    const payload = { status: 429, code: 'throttled', detail: 'Request was throttled. Expected available in 3300 seconds.' }
+    expect(throttleMessage('Too many sign-up attempts.', payload)).toBe(
+      'Too many sign-up attempts. Please wait about 55 minutes and try again.'
+    )
+    const { inlineError } = splitServerErrors(payload, [], throttleMessage('Too many sign-up attempts.', payload))
+    expect(inlineError).toMatch(/about 55 minutes/)
+  })
+
+  it('formatWait covers seconds, minutes and hours; missing seconds falls back', () => {
+    expect(formatWait(43)).toBe('about a minute')
+    expect(formatWait(7200)).toBe('about 2 hours')
+    expect(throttleMessage('Too many.', { status: 429, detail: 'Slow down' })).toBe(
+      'Too many. Please wait a little while and try again.'
+    )
   })
 })
