@@ -243,6 +243,24 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('alert')).toHaveTextContent(/already in the list/)
     })
 
+    it('a stale chip error does not mask the list-level error after chips are removed (B-RE-2)', async () => {
+      await adminPage()
+      const input = screen.getByLabelText('Allowed video formats')
+      fireEvent.change(input, { target: { value: 'tif' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(screen.getByRole('alert')).toHaveTextContent(/"tif" is not supported/)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remove mp4' }))
+
+      expect(screen.getByText('At least one format is required.')).toBeInTheDocument()
+      expect(screen.queryByText(/"tif" is not supported/)).not.toBeInTheDocument()
+
+      fireEvent.change(input, { target: { value: 'mov' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getByText('MOV')).toBeInTheDocument()
+    })
+
     it('removing the last format shows an inline error and blocks Save', async () => {
       await adminPage()
       fireEvent.click(screen.getByRole('button', { name: 'Remove mp4' }))
