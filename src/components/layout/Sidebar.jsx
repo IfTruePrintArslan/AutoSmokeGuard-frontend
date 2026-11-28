@@ -326,23 +326,6 @@ export default function Sidebar() {
 
       {/* Footer */}
       <div className="mt-auto">
-        {/* Upgrade card — hidden at ≥769px when collapsed */}
-        <div
-          className={[
-            'rounded-[12px] p-[13px] mb-[14px]',
-            collapsed ? 'min-[769px]:hidden' : '',
-          ].join(' ')}
-          style={{
-            border: '1px solid var(--color-line-2)',
-            background: '#141414',
-          }}
-        >
-          <b className="block text-[12.5px] font-semibold mb-[3px]">Model v2.4 available</b>
-          <p className="text-[11.5px] text-[#a3a3a3] leading-[1.45]">
-            Improved smoke segmentation for night footage.
-          </p>
-        </div>
-
         {/* User card */}
         <div
           className={[

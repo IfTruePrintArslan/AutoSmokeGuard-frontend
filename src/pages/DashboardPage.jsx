@@ -23,6 +23,7 @@ import InfoTooltip from '../components/ui/InfoTooltip'
 import usePolling from '../hooks/usePolling'
 import { fetchStats } from '../features/dashboard/dashboardSlice'
 import { summarizeDetectionSeries } from '../lib/dashboardTrend'
+import { greetingLine } from '../lib/greeting'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
 
 const TERMINAL_STATUSES = new Set(['done', 'failed'])
@@ -98,7 +99,9 @@ export default function DashboardPage() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const user = useSelector((s) => s.auth.user)
-  const firstName = user?.full_name?.split(' ')[0] || 'there'
+  // Empty string (not a placeholder word) when there's no usable name, so the
+  // greeting helper can drop the name and its comma entirely.
+  const firstName = user?.full_name?.trim().split(/\s+/)[0] || ''
 
   const { data, status, error } = useSelector((s) => s.dashboard)
 
@@ -142,8 +145,8 @@ export default function DashboardPage() {
       {/* ── Page header ── */}
       <div className="page-head">
         <div>
-          <h1>Good afternoon, {firstName}</h1>
-          <p>Here is what AutoSmokeGuard detected across your cameras today.</p>
+          <h1>{greetingLine(new Date().getHours(), firstName)}</h1>
+          <p>Here is what AutoSmokeGuard detected in your analyses over the last 30 days.</p>
         </div>
       </div>
 
