@@ -5,11 +5,13 @@ import { confirmPasswordReset } from '../features/auth/authSlice'
 import AuthHero from '../components/auth/AuthHero'
 import { validatePassword, validateConfirm } from '../lib/validation'
 import { splitServerErrors, throttleMessage } from '../lib/formErrors'
+import useDocumentTitle from '../hooks/useDocumentTitle'
 
 const inputCls = (hasError) =>
   `h-[42px] w-full border rounded-[9px] bg-surface flex items-center px-[14px] text-[13.5px] text-text font-[inherit] outline-none transition-[border-color] duration-150 placeholder:text-muted ${hasError ? 'border-[#f87171] mb-1.5 focus:border-[#f87171]' : 'border-line-2 mb-[18px] focus:border-line-2 focus:shadow-[0_0_0_2px_rgba(250,250,250,0.06)]'}`
 
 export default function ResetPasswordPage() {
+  useDocumentTitle('Set new password')
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -60,7 +62,7 @@ export default function ResetPasswordPage() {
     <div className="flex flex-col md:flex-row min-h-screen w-full bg-bg">
       <AuthHero />
 
-      <div className="flex-1 flex items-center justify-center px-6 py-10 sm:px-8">
+      <main className="flex-1 flex items-center justify-center px-6 py-10 sm:px-8">
         <div className="w-full max-w-[380px]">
           <h1 className="text-[24px] font-[660] tracking-[-0.02em]">Set a new password</h1>
           <p className="text-text-2 text-[13.5px] mt-[7px] mb-7">
@@ -126,7 +128,7 @@ export default function ResetPasswordPage() {
             <Link to="/login" className="link">Sign in</Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   )
 }
