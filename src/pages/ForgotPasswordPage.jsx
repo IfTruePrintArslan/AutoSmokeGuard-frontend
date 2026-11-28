@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { validateEmail } from '../lib/validation'
@@ -15,6 +15,9 @@ export default function ForgotPasswordPage() {
   const dispatch = useDispatch()
   const status = useSelector((state) => state.auth.status)
 
+  // Fields the user has edited; untouched fields are only validated on submit so
+  // blurring an empty autofocused field (e.g. by clicking a link) shows no error.
+  const dirty = useRef({})
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
@@ -69,8 +72,8 @@ export default function ForgotPasswordPage() {
                   placeholder="hamza@transport.gov.pk"
                   className={inputCls(!!error)}
                   value={email}
-                  onChange={(e) => { setEmail(e.target.value); setError('') }}
-                  onBlur={() => setError(validateEmail(email))}
+                  onChange={(e) => { dirty.current.email = true; setEmail(e.target.value); setError('') }}
+                  onBlur={() => dirty.current.email && setError(validateEmail(email))}
                   aria-invalid={!!error}
                   aria-describedby={error ? 'forgot-email-error' : undefined}
                 />

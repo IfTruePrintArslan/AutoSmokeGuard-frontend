@@ -183,4 +183,18 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
     expect(await screen.findByText(/about 55 minutes/i)).toBeInTheDocument()
   })
+
+  it('does not validate an untouched autofocused field on blur; validates after typing; submit shows all', async () => {
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(document.body) // blur the autofocused email field untouched
+    expect(screen.queryByText(/email is required/i)).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Email'), 'not-an-email')
+    await user.tab()
+    expect(await screen.findByText(/valid email/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+    expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2)
+  })
 })

@@ -97,4 +97,18 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText('Name'), 'x')
     expect(screen.queryByText(/too many sign-up attempts/i)).not.toBeInTheDocument()
   })
+
+  it('does not validate untouched fields on blur; validates after typing; submit shows all', async () => {
+    const user = userEvent.setup()
+    renderRegisterPage()
+    await user.click(document.body)
+    expect(screen.queryByText(/name is required/i)).not.toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Email'), 'nope')
+    await user.tab()
+    expect(await screen.findByText(/valid email/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+    expect(screen.getByText(/name is required/i)).toBeInTheDocument()
+  })
 })
