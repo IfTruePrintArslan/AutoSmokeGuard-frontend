@@ -21,6 +21,8 @@ import { apiUpload, ApiError } from '../../lib/api'
  *     status     'queued' | 'uploading' | 'uploaded' | 'rejected'
  *     sub        status text
  *     error      rejection reason (string) or null
+ *     retryable  true when a rejected upload failed transiently (network,
+ *                5xx, 429, aborted) so re-sending the same bytes can work
  *     media_id   server-assigned MediaObj id once uploaded, else null
  */
 
@@ -48,11 +50,20 @@ const ERROR_MESSAGES = {
   video_too_long: 'Video exceeds the maximum allowed duration.',
 }
 
+// Transient = re-sending the identical bytes may succeed: transport failure
+// (status 0 / non-ApiError), 5xx, 429. Every other 4xx (and every known
+// validation code) is a verdict on the file itself.
+function isTransientUploadError(err) {
+  if (!(err instanceof ApiError)) return true
+  if (err.code && ERROR_MESSAGES[err.code]) return false
+  return err.status === 0 || err.status === 429 || err.status >= 500
+}
+
 function friendlyUploadError(err) {
   if (err instanceof ApiError) {
-    return { detail: ERROR_MESSAGES[err.code] || err.detail, code: err.code }
+    return { detail: ERROR_MESSAGES[err.code] || err.detail, code: err.code, retryable: isTransientUploadError(err) }
   }
-  return { detail: err?.message || 'Upload failed.', code: null }
+  return { detail: err?.message || 'Upload failed.', code: null, retryable: true }
 }
 
 export const uploadFile = createAsyncThunk(
@@ -149,6 +160,7 @@ const uploadSlice = createSlice({
         item.status = 'rejected'
         item.progress = 0
         item.sub = ''
+        item.retryable = !!payload.aborted || !!payload.retryable
         item.error = payload.aborted ? 'Upload cancelled.' : (payload.detail || 'Upload failed.')
       })
   },

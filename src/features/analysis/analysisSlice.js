@@ -18,11 +18,14 @@ export function isTerminalStatus(status) {
 export const POLL_FAILURE_THRESHOLD = 3
 
 const initialState = {
+  // `frameSampling` / `sensitivity` / `autoPdf` are USER OVERRIDES: `null`
+  // means "untouched — follow the admin's system settings", and the field is
+  // then omitted from POST /api/analyze so the server applies its own values.
+  // (No `model`: there is no model picker; the server uses its default.)
   settings: {
-    model: 'yolov8-2.3',
-    frameSampling: 'every5',
-    sensitivity: 68,
-    autoPdf: true,
+    frameSampling: null,
+    sensitivity: null,
+    autoPdf: null,
     plateRedaction: true,
     nightMode: false,
   },
@@ -83,8 +86,35 @@ function forgetJob(state, id) {
   delete state.pollErrors[id]
 }
 
-// UI `frameSampling` value -> API `frame_sample_rate` (analyze every Nth frame).
-const FRAME_RATE_MAP = { every1: 1, every5: 5, every10: 10 }
+// UI `frameSampling` value ('every<N>') -> API `frame_sample_rate` (analyze
+// every Nth frame).
+export function frameSamplingToRate(value) {
+  const m = /^every(\d+)$/.exec(value ?? '')
+  return m ? Number(m[1]) : null
+}
+export const rateToFrameSampling = (rate) => `every${rate}`
+
+// Slider position <-> server `smoke_mask_threshold` (0.25 + s/100 * 0.50, the
+// same line services.py applies to an overridden `sensitivity`).
+export function maskThresholdToSensitivity(mask) {
+  const n = Number(mask)
+  if (!Number.isFinite(n)) return null
+  return Math.min(100, Math.max(0, Math.round(((n - 0.25) / 0.5) * 100)))
+}
+
+// What the panel shows: the user's override, else the system default, else
+// (system settings not loaded) the historical fallback.
+export function resolveDisplaySettings(settings, system) {
+  const sysSensitivity = maskThresholdToSensitivity(system?.smoke_mask_threshold)
+  const sysRate = Number(system?.frame_sample_rate)
+  return {
+    sensitivity: settings.sensitivity ?? sysSensitivity ?? 68,
+    frameSampling:
+      settings.frameSampling ?? (Number.isFinite(sysRate) && sysRate > 0 ? rateToFrameSampling(sysRate) : 'every5'),
+    autoPdf: settings.autoPdf ?? (typeof system?.auto_generate_pdf === 'boolean' ? system.auto_generate_pdf : true),
+    defaults: { sensitivity: sysSensitivity, frameSampling: Number.isFinite(sysRate) && sysRate > 0 ? rateToFrameSampling(sysRate) : null, autoPdf: typeof system?.auto_generate_pdf === 'boolean' ? system.auto_generate_pdf : null },
+  }
+}
 
 // Ends of the confidence band the slider drives. The API itself is unbounded
 // at the boundary and the server clamps to [0.05, 0.95]; this narrower band
@@ -107,17 +137,20 @@ export const CONFIDENCE_MAX = 0.75
 // `plateRedaction` / `nightMode` are presentational-only toggles the API
 // contract does not define a field for, so they are intentionally omitted.
 export function toApiSettings(settings) {
-  const clampedSensitivity = Math.min(100, Math.max(0, settings.sensitivity ?? 50))
-  const confidence_threshold = Number(
-    (CONFIDENCE_MIN + (clampedSensitivity / 100) * (CONFIDENCE_MAX - CONFIDENCE_MIN)).toFixed(2)
-  )
-  return {
-    confidence_threshold,
-    frame_sample_rate: FRAME_RATE_MAP[settings.frameSampling] ?? 5,
-    sensitivity: clampedSensitivity,
-    auto_generate_pdf: !!settings.autoPdf,
-    model: settings.model,
+  // Only fields the user actually changed (non-null) are sent; everything
+  // else is left for the server to take from the admin's system settings.
+  const out = {}
+  if (settings.sensitivity != null) {
+    const clampedSensitivity = Math.min(100, Math.max(0, settings.sensitivity))
+    out.confidence_threshold = Number(
+      (CONFIDENCE_MIN + (clampedSensitivity / 100) * (CONFIDENCE_MAX - CONFIDENCE_MIN)).toFixed(2)
+    )
+    out.sensitivity = clampedSensitivity
   }
+  const rate = frameSamplingToRate(settings.frameSampling)
+  if (rate != null) out.frame_sample_rate = rate
+  if (settings.autoPdf != null) out.auto_generate_pdf = !!settings.autoPdf
+  return out
 }
 
 export const startAnalysis = createAsyncThunk(
@@ -125,7 +158,10 @@ export const startAnalysis = createAsyncThunk(
   async ({ media_id, settings }, { rejectWithValue }) => {
     try {
       const body = { media_id }
-      if (settings) body.settings = toApiSettings(settings)
+      if (settings) {
+        const overrides = toApiSettings(settings)
+        if (Object.keys(overrides).length > 0) body.settings = overrides
+      }
       return await apiPost('/api/analyze', body)
     } catch (err) {
       return rejectWithValue(extractRejection(err))
@@ -210,6 +246,12 @@ const analysisSlice = createSlice({
     setSetting(state, action) {
       const { key, value } = action.payload
       state.settings[key] = value
+    },
+    // Back to "follow the system defaults": drops every override.
+    resetSettings(state) {
+      state.settings.frameSampling = null
+      state.settings.sensitivity = null
+      state.settings.autoPdf = null
     },
     clearCurrent(state) {
       state.current = null
@@ -354,7 +396,7 @@ const analysisSlice = createSlice({
   },
 })
 
-export const { setSetting, clearCurrent, clearPolling, prunePolling, clearPollError } =
+export const { setSetting, resetSettings, clearCurrent, clearPolling, prunePolling, clearPollError } =
   analysisSlice.actions
 
 /* ───────────────────────── selectors ─────────────────────────
