@@ -18,7 +18,7 @@ function createTestStore() {
 describe('dashboardSlice reducer', () => {
   it('has the expected initial state', () => {
     const state = reducer(undefined, { type: '@@INIT' })
-    expect(state).toEqual({ data: null, status: 'idle', error: null, lastFetched: null })
+    expect(state).toEqual({ data: null, status: 'idle', error: null, errorStatus: null, lastFetched: null })
   })
 })
 
@@ -68,6 +68,8 @@ describe('dashboardSlice thunks', () => {
     const state = store.getState().dashboard
     expect(state.status).toBe('rejected')
     expect(state.error).toBe('Boom.')
+    expect(state.errorStatus).toBe(500)
+    expect(state.errorStatus).toBe(500)
     expect(state.data).toBeNull()
   })
 })
