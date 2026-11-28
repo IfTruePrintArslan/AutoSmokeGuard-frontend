@@ -209,4 +209,30 @@ describe('uploadFile queue row always reaches a final state (D29)', () => {
 
     expect(store.getState().upload.items[0].error).toBe('File exceeds the maximum upload size.')
   })
+  it.each(['empty_file', 'corrupt_file', 'video_too_long', 'file_too_large', 'invalid_format'])(
+    'marks %s as a permanent rejection (not retryable)',
+    async (code) => {
+      const store = createTestStore()
+      const dispatched = store.dispatch(uploadFile({ file, clientId: CLIENT_ID }))
+      MockXHR.instances[0].respond(400, { detail: 'Bad.', code })
+      await settleWithin(dispatched)
+      expect(store.getState().upload.items[0].retryable).toBe(false)
+    }
+  )
+
+  it.each([500, 502, 429])('marks HTTP %i as transient (retryable)', async (status) => {
+    const store = createTestStore()
+    const dispatched = store.dispatch(uploadFile({ file, clientId: CLIENT_ID }))
+    MockXHR.instances[0].respond(status, { detail: 'Try later.' })
+    await settleWithin(dispatched)
+    expect(store.getState().upload.items[0].retryable).toBe(true)
+  })
+
+  it('marks a cancelled upload as retryable', async () => {
+    const store = createTestStore()
+    const dispatched = store.dispatch(uploadFile({ file, clientId: CLIENT_ID }))
+    cancelUpload(CLIENT_ID)
+    await settleWithin(dispatched)
+    expect(store.getState().upload.items[0].retryable).toBe(true)
+  })
 })
