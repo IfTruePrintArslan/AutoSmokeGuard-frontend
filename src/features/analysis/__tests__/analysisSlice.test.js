@@ -340,3 +340,50 @@ describe('polling map lifecycle (D4)', () => {
     expect(store.getState().analysis.polling.j9.progress).toBe(5)
   })
 })
+
+/* ─────────────── fetchAnalysis: a 404 is recorded distinctly ───────────── */
+describe('fetchAnalysis error classification', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('records a 404 as notFound (not just a generic error string)', async () => {
+    const store = createTestStore()
+    api.apiGet.mockRejectedValueOnce(
+      new api.ApiError({ status: 404, code: 'analysis_not_found', detail: 'Analysis not found.' })
+    )
+
+    await store.dispatch(fetchAnalysis('gone'))
+
+    expect(store.getState().analysis.detail.status).toBe('rejected')
+    expect(store.getState().analysis.detail.error).toBe('Analysis not found.')
+    expect(store.getState().analysis.detail.notFound).toBe(true)
+  })
+
+  it('a 500 is an error but not notFound', async () => {
+    const store = createTestStore()
+    api.apiGet.mockRejectedValueOnce(new api.ApiError({ status: 500, code: null, detail: 'Server exploded.' }))
+
+    await store.dispatch(fetchAnalysis('a1'))
+
+    expect(store.getState().analysis.detail.error).toBe('Server exploded.')
+    expect(store.getState().analysis.detail.notFound).toBe(false)
+  })
+
+  it('clears notFound when a new fetch starts, and when it succeeds', async () => {
+    const store = createTestStore()
+    api.apiGet.mockRejectedValueOnce(new api.ApiError({ status: 404, code: 'analysis_not_found', detail: 'Nope.' }))
+    await store.dispatch(fetchAnalysis('gone'))
+    expect(store.getState().analysis.detail.notFound).toBe(true)
+
+    let resolveNext
+    api.apiGet.mockReturnValueOnce(new Promise((r) => { resolveNext = r }))
+    const pending = store.dispatch(fetchAnalysis('a2'))
+    expect(store.getState().analysis.detail.notFound).toBe(false)
+    expect(store.getState().analysis.detail.error).toBeNull()
+
+    resolveNext({ analysis_id: 'a2', status: 'running', progress: 1 })
+    await pending
+    expect(store.getState().analysis.detail.notFound).toBe(false)
+  })
+})

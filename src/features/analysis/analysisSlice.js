@@ -30,7 +30,10 @@ const initialState = {
   // right after Upload -> Start analysis without waiting on a fetch round-trip.
   current: null,
   // Full AnalysisDetail objects, keyed by analysis_id.
-  detail: { byId: {}, status: 'idle', error: null },
+  // `notFound` is true only when the last detail fetch was a 404 (unknown,
+  // deleted, or not-owned analysis), so the page can say so instead of showing
+  // a generic error with a Retry button.
+  detail: { byId: {}, status: 'idle', error: null, notFound: false },
   // Live StatusObj snapshots keyed by job_id — powers the dashboard
   // processing queue and the /analysis index's "in progress" list.
   //
@@ -252,6 +255,7 @@ const analysisSlice = createSlice({
       .addCase(fetchAnalysis.pending, (state) => {
         state.detail.status = 'pending'
         state.detail.error = null
+        state.detail.notFound = false
       })
       .addCase(fetchAnalysis.fulfilled, (state, action) => {
         state.detail.status = 'fulfilled'
@@ -267,6 +271,7 @@ const analysisSlice = createSlice({
       .addCase(fetchAnalysis.rejected, (state, action) => {
         state.detail.status = 'rejected'
         state.detail.error = action.payload?.detail || 'Failed to load analysis.'
+        state.detail.notFound = action.payload?.status === 404
       })
 
       // generateReport
