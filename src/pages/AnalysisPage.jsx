@@ -356,6 +356,22 @@ function AnalysisDetailView({ analysisId }) {
   const connectionLost = useSelector(selectPollConnectionLost(analysisId))
   const pollError = useSelector(selectPollError(analysisId))
 
+  // Last live reading this view saw. The tracked entry can go missing while
+  // the job is still running (dropped by a store sweep, or re-seeded from
+  // history), and the fallback below would then show the page-load snapshot
+  // in `detail` plus a generic "Processing" stage: the bar jumps backwards.
+  // Keep the last reading so Retry / reconnects never regress the progress.
+  const [lastLive, setLastLive] = useState(null)
+  if (
+    job &&
+    (lastLive?.analysisId !== analysisId ||
+      lastLive.progress !== job.progress ||
+      lastLive.stage !== job.stage)
+  ) {
+    setLastLive({ analysisId, progress: job.progress, stage: job.stage })
+  }
+  const liveSnapshot = lastLive?.analysisId === analysisId ? lastLive : null
+
   // Full detail: fetched once up front so the media/filename render even
   // while still running, and again whenever the polled status flips
   // terminal so the final vehicles/report/etc. land.
@@ -533,8 +549,9 @@ function AnalysisDetailView({ analysisId }) {
     return <EmptyState title="Analysis not found" description="This analysis may have been deleted." />
   }
 
-  const progress = job?.progress ?? detail.progress ?? 0
-  const stage = job?.stage || 'Processing'
+  const live = job ?? liveSnapshot
+  const progress = live?.progress ?? detail.progress ?? 0
+  const stage = live?.stage || 'Processing'
 
   /* ── Running / queued ── */
   if (isRunning) {
