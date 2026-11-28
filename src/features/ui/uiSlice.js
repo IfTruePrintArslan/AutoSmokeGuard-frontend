@@ -10,6 +10,8 @@ export function loadCollapsed() {
   }
 }
 
+export const MAX_TOASTS = 3
+
 const initialState = {
   // Mobile off-canvas drawer (only relevant below lg). Closed by default.
   mobileNavOpen: false,
@@ -38,6 +40,8 @@ const uiSlice = createSlice({
     pushToast: {
       reducer(state, action) {
         state.toasts.push(action.payload)
+        // Cap the stack so a burst of toasts can never pile up over the page.
+        if (state.toasts.length > MAX_TOASTS) state.toasts.splice(0, state.toasts.length - MAX_TOASTS)
       },
       prepare({ message, variant = 'info', duration = 4000 } = {}) {
         return { payload: { id: crypto.randomUUID(), message, variant, duration } }

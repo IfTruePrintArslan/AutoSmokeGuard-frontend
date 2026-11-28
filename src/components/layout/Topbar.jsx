@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 import { openMobileNav } from '../../features/ui/uiSlice'
-import { apiGet } from '../../lib/api'
+import { apiGet, mediaUrl } from '../../lib/api'
 import SeverityBadge from '../ui/SeverityBadge'
 import Spinner from '../ui/Spinner'
 import { pageLabelFor } from '../../lib/pageLabels'
@@ -17,6 +17,54 @@ import { useModalFocusTrap } from '../../hooks/useModalFocusTrap'
 // while it equals the current input, so a late response for an older query
 // (or the previous list after the input changed) can never be shown.
 const NO_RESULTS = []
+
+// Mac keyboards use Command for the palette shortcut; everything else Ctrl.
+// (The key handler accepts both, so the hint only needs to be truthful.)
+function isMacPlatform() {
+  if (typeof navigator === 'undefined') return false
+  return /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent || '')
+}
+
+function fmtWhen(iso) {
+  if (!iso) return ''
+  try {
+    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  } catch {
+    return ''
+  }
+}
+
+function shortId(id) {
+  return id ? String(id).slice(0, 8) : ''
+}
+
+function ResultThumb({ row }) {
+  if (row.preview_url) {
+    return <img src={mediaUrl(row.preview_url)} alt="" className="thumb object-cover shrink-0" />
+  }
+  const isImage = row.media?.media_type === 'image'
+  return (
+    <div
+      className="w-[52px] h-[34px] rounded-[7px] bg-[#1f1f1f] border border-line-2 flex items-center justify-center text-muted shrink-0"
+      aria-hidden="true"
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        {isImage ? (
+          <>
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <circle cx="9" cy="10" r="1.6" />
+            <path d="m21 16-5-5-9 9" />
+          </>
+        ) : (
+          <>
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <path d="m10 9.5 5 2.5-5 2.5z" />
+          </>
+        )}
+      </svg>
+    </div>
+  )
+}
 const EMPTY_SEARCH = { q: '', results: NO_RESULTS, error: false }
 
 function CommandPalette({ onClose }) {
@@ -125,10 +173,16 @@ function CommandPalette({ onClose }) {
                 onMouseEnter={() => setActiveIndex(i)}
                 onClick={() => openResult(row)}
               >
-                <div className="thumb shrink-0" />
+                <ResultThumb row={row} />
                 <div className="flex-1 min-w-0">
                   <div className="text-[13px] font-[550] truncate">{row.media?.filename}</div>
-                  <div className="text-[11px] text-text-2 mt-0.5 capitalize">{row.status}</div>
+                  <div className="text-[11px] text-text-2 mt-0.5 truncate">
+                    {[fmtWhen(row.created_at), shortId(row.analysis_id) && `ID ${shortId(row.analysis_id)}`]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    {' · '}
+                    <span className="capitalize">{row.status}</span>
+                  </div>
                 </div>
                 {row.overall_severity && <SeverityBadge severity={row.overall_severity} />}
               </button>
@@ -141,12 +195,32 @@ function CommandPalette({ onClose }) {
   )
 }
 
-export default function Topbar() {
+export default function Topbar({ label: labelOverride }) {
   const { pathname } = useLocation()
   const dispatch = useDispatch()
   const navigate = useNavigate()
-  const label = pageLabelFor(pathname)
+  const label = labelOverride || pageLabelFor(pathname)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [mac] = useState(isMacPlatform)
+  const desktopTriggerRef = useRef(null)
+  const compactTriggerRef = useRef(null)
+  const wasOpen = useRef(false)
+
+  // When the palette closes (Esc, backdrop, picking a result) put focus on
+  // the Search control that is actually visible. The shared focus trap can
+  // only restore to whatever had focus on open, which is <body> when the
+  // palette was opened with the keyboard shortcut.
+  useEffect(() => {
+    if (paletteOpen) {
+      wasOpen.current = true
+      return
+    }
+    if (!wasOpen.current) return
+    wasOpen.current = false
+    const compact = compactTriggerRef.current
+    const target = compact && compact.getClientRects().length > 0 ? compact : desktopTriggerRef.current
+    target?.focus()
+  }, [paletteOpen])
 
   useEffect(() => {
     function onKeyDown(e) {
@@ -173,7 +247,7 @@ export default function Topbar() {
         type="button"
         onClick={() => dispatch(openMobileNav())}
         aria-label="Open navigation menu"
-        className="min-[769px]:hidden flex items-center justify-center w-9 h-9 flex-shrink-0 rounded-[9px] border border-line-2 bg-[#141414] text-[#a3a3a3]"
+        className="min-[769px]:hidden flex items-center justify-center w-11 h-11 flex-shrink-0 rounded-[9px] border border-line-2 bg-[#141414] text-[#a3a3a3]"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <line x1="3" y1="6" x2="21" y2="6" />
@@ -183,7 +257,7 @@ export default function Topbar() {
       </button>
 
       {/* Breadcrumb */}
-      <div className="text-[12.5px] text-[#a3a3a3] truncate">
+      <div className="text-[12.5px] text-[#a3a3a3] truncate min-w-0">
         <span className="hidden sm:inline">Workspace / </span>
         <b className="text-[#ededed] font-semibold">{label}</b>
       </div>
@@ -192,6 +266,7 @@ export default function Topbar() {
           ml-auto pushes the right-hand cluster to the edge. */}
       <button
         type="button"
+        ref={desktopTriggerRef}
         onClick={() => setPaletteOpen(true)}
         className="hidden min-[769px]:flex items-center gap-[9px] text-muted text-[13px] ml-auto cursor-pointer"
         style={{
@@ -219,16 +294,17 @@ export default function Topbar() {
             fontFamily: 'var(--font-sans)',
           }}
         >
-          ⌘K
+          {mac ? '\u2318K' : 'Ctrl K'}
         </kbd>
       </button>
 
       {/* Collapsed search icon-button (<lg) */}
       <button
         type="button"
+        ref={compactTriggerRef}
         onClick={() => setPaletteOpen(true)}
         aria-label="Search"
-        className="min-[769px]:hidden flex items-center justify-center w-9 h-9 flex-shrink-0 rounded-[9px] border border-line-2 bg-[#121212] text-muted ml-auto"
+        className="min-[769px]:hidden flex items-center justify-center w-11 h-11 flex-shrink-0 rounded-[9px] border border-line-2 bg-[#121212] text-muted ml-auto"
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
           <circle cx="11" cy="11" r="7" />
@@ -241,9 +317,9 @@ export default function Topbar() {
         type="button"
         onClick={() => navigate('/upload')}
         aria-label="New analysis"
-        className="inline-flex items-center gap-[8px] font-semibold text-[13px] cursor-pointer"
+        title="New analysis"
+        className="inline-flex items-center gap-[8px] font-semibold text-[13px] cursor-pointer h-11 min-[769px]:h-9"
         style={{
-          height: '36px',
           borderRadius: '9px',
           border: '1px solid transparent',
           background: '#fafafa',
@@ -256,7 +332,7 @@ export default function Topbar() {
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
             <path d="M12 5v14M5 12h14" />
           </svg>
-          <span className="hidden sm:inline">New analysis</span>
+          <span>New analysis</span>
         </span>
       </button>
 

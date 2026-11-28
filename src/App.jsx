@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useSelector } from 'react-redux'
 import AppLayout from './components/layout/AppLayout'
+import NotFoundInShell from './components/layout/NotFoundInShell'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import ErrorBoundary from './components/ui/ErrorBoundary'
 import Spinner from './components/ui/Spinner'
@@ -37,6 +39,24 @@ function PageErrorBoundary() {
     >
       <Outlet />
     </ErrorBoundary>
+  )
+}
+
+// Catch-all: a signed-in user keeps the sidebar/topbar around the 404 so they
+// can navigate out; a signed-out visitor gets the standalone page.
+function NotFoundRoute() {
+  const user = useSelector((state) => state.auth.user)
+  if (user) {
+    return (
+      <AppLayout label="Page not found">
+        <NotFoundInShell />
+      </AppLayout>
+    )
+  }
+  return (
+    <Suspense fallback={<PageLoadingFallback />}>
+      <NotFoundPage />
+    </Suspense>
   )
 }
 
@@ -141,14 +161,7 @@ function App() {
         {/* Redirect root to dashboard (ProtectedRoute will bounce to /login if unauthed) */}
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         {/* Catch-all */}
-        <Route
-          path="*"
-          element={
-            <Suspense fallback={<PageLoadingFallback />}>
-              <NotFoundPage />
-            </Suspense>
-          }
-        />
+        <Route path="*" element={<NotFoundRoute />} />
       </Routes>
     </ErrorBoundary>
   )

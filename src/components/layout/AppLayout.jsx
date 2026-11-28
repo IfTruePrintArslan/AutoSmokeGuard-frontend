@@ -7,10 +7,22 @@ import Toaster from '../ui/Toast'
 import useDocumentTitle from '../../hooks/useDocumentTitle'
 import { pageLabelFor } from '../../lib/pageLabels'
 
-export default function AppLayout() {
+// `children` / `label` let the catch-all route render a page inside the shell
+// (sidebar + topbar) without being a registered route; normal routes use the
+// Outlet and the label derived from the URL.
+export default function AppLayout({ children, label }) {
   const dispatch = useDispatch()
   const mobileNavOpen = useSelector((s) => s.ui.mobileNavOpen)
-  useDocumentTitle(pageLabelFor(useLocation().pathname))
+  const { pathname } = useLocation()
+  const pageLabel = label || pageLabelFor(pathname)
+  useDocumentTitle(pageLabel)
+
+  // Move focus to <main> without touching the URL hash (the router owns it).
+  function skipToMain(e) {
+    e.preventDefault()
+    const main = document.getElementById('main')
+    main?.focus()
+  }
 
   return (
     /*
@@ -24,6 +36,14 @@ export default function AppLayout() {
       className="flex min-h-screen min-[769px]:h-screen min-[769px]:overflow-hidden"
       style={{ background: 'var(--color-bg)' }}
     >
+      <a
+        href="#main"
+        onClick={skipToMain}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[300] focus:rounded-[9px] focus:bg-[#fafafa] focus:px-4 focus:py-2.5 focus:text-[13px] focus:font-semibold focus:text-[#0a0a0a] focus:no-underline"
+      >
+        Skip to main content
+      </a>
+
       <Sidebar />
 
       {/* Backdrop — only visible while the mobile drawer is open (<lg) */}
@@ -37,11 +57,11 @@ export default function AppLayout() {
 
       {/* Main column */}
       <div className="flex flex-col min-w-0 flex-1">
-        <Topbar />
+        <Topbar label={pageLabel} />
 
         {/* Content area — scrollable on desktop, grows naturally on mobile */}
-        <main className="flex-1 min-[769px]:overflow-auto p-4 sm:p-5 min-[769px]:px-7 min-[769px]:py-6">
-          <Outlet />
+        <main id="main" tabIndex={-1} className="flex-1 outline-nonemin-[769px]:overflow-auto p-4 sm:p-5 min-[769px]:px-7 min-[769px]:py-6">
+          {children ?? <Outlet />}
         </main>
       </div>
 
