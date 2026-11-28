@@ -91,7 +91,7 @@ describe('SettingsPage', () => {
     expect(screen.queryByText(/administrator access required/i)).not.toBeInTheDocument()
   })
 
-  it('sends only the changed field(s) in the PATCH, not all ten (D14)', async () => {
+  it('sends only the changed field(s) plus the loaded updated_at in the PATCH (D14, B-L6-5)', async () => {
     api.apiGet.mockResolvedValueOnce(settingsPayload)
     api.apiPatch.mockResolvedValueOnce({ ...settingsPayload, max_upload_mb: 600 })
 
@@ -103,7 +103,10 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
 
     await waitFor(() => expect(api.apiPatch).toHaveBeenCalledTimes(1))
-    expect(api.apiPatch).toHaveBeenCalledWith('/api/settings', { max_upload_mb: 600 })
+    expect(api.apiPatch).toHaveBeenCalledWith('/api/settings', {
+      max_upload_mb: 600,
+      expected_updated_at: settingsPayload.updated_at,
+    })
   })
 
   it('re-syncs the form when a fresh fetch updates the store and there are no local edits (D14)', async () => {
@@ -175,5 +178,145 @@ describe('SettingsPage', () => {
     expect(iouChip).toHaveTextContent('—')
     const pixelChip = screen.getByText('Pixel accuracy').parentElement
     expect(pixelChip).toHaveTextContent('0.91')
+  })
+
+  // ── B-L6-6: client-side validation ──────────────────────────────────────
+
+  describe('client-side validation (B-L6-6)', () => {
+    async function adminPage() {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      renderSettingsPage('admin')
+      await screen.findByLabelText('Max upload size')
+    }
+    const saveBtn = () => screen.getByRole('button', { name: /save changes/i })
+
+    it('an emptied number field stays empty, shows an error and blocks Save', async () => {
+      await adminPage()
+      const input = screen.getByLabelText('Max upload size')
+      fireEvent.change(input, { target: { value: '' } })
+
+      expect(input).toHaveValue(null)
+      expect(screen.getByText('Enter a value.')).toBeInTheDocument()
+      expect(saveBtn()).toBeDisabled()
+      fireEvent.click(saveBtn())
+      expect(api.apiPatch).not.toHaveBeenCalled()
+    })
+
+    it('rejects out-of-range numbers (below min and above max)', async () => {
+      await adminPage()
+      const input = screen.getByLabelText('Max upload size')
+      fireEvent.change(input, { target: { value: '5000' } })
+      expect(screen.getByText(/between 1 and 4096/)).toBeInTheDocument()
+      expect(saveBtn()).toBeDisabled()
+      fireEvent.change(input, { target: { value: '-5' } })
+      expect(saveBtn()).toBeDisabled()
+      fireEvent.change(input, { target: { value: '100' } })
+      expect(saveBtn()).not.toBeDisabled()
+    })
+
+    it('chip editor normalizes ".PNG" to png and strips the dot', async () => {
+      await adminPage()
+      const input = screen.getByLabelText('Allowed image formats')
+      fireEvent.change(input, { target: { value: '.WEBP' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      expect(screen.getByText('WEBP')).toBeInTheDocument()
+    })
+
+    it.each(['j p g', 'a/b', 'toolongtoken', 'xyz'])('chip editor rejects "%s"', async (bad) => {
+      await adminPage()
+      const input = screen.getByLabelText('Allowed image formats')
+      fireEvent.change(input, { target: { value: bad } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      expect(screen.getAllByRole('alert')[0]).toHaveTextContent(/not a valid|not supported/)
+      expect(screen.queryByText(bad.toUpperCase())).not.toBeInTheDocument()
+      expect(saveBtn()).toBeDisabled()
+    })
+
+    it('chip editor rejects duplicates', async () => {
+      await adminPage()
+      const input = screen.getByLabelText('Allowed image formats')
+      fireEvent.change(input, { target: { value: 'JPG' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+
+      expect(screen.getByRole('alert')).toHaveTextContent(/already in the list/)
+    })
+
+    it('removing the last format shows an inline error and blocks Save', async () => {
+      await adminPage()
+      fireEvent.click(screen.getByRole('button', { name: 'Remove mp4' }))
+
+      expect(screen.getByText('At least one format is required.')).toBeInTheDocument()
+      expect(saveBtn()).toBeDisabled()
+    })
+
+    it('blocks Save when severity low >= moderate', async () => {
+      await adminPage()
+      // Only the number fields are directly settable; use frame rate + severity via sliders is
+      // fiddly, so drive the store through the slider's keyboard handler instead.
+      const low = screen.getByRole('slider', { name: 'Severity — low max' })
+      low.focus()
+      for (let i = 0; i < 40; i += 1) fireEvent.keyDown(low, { key: 'ArrowRight' })
+
+      expect(screen.getByText(/less than the moderate threshold/i)).toBeInTheDocument()
+      expect(saveBtn()).toBeDisabled()
+    })
+  })
+
+  // ── B-L6-5: optimistic concurrency / conflict banner ────────────────────
+
+  describe('settings conflict (B-L6-5)', () => {
+    const serverNow = { ...settingsPayload, max_upload_mb: 77, updated_at: '2026-02-02T00:00:00Z' }
+    const conflictError = () => new api.ApiError({
+      status: 409,
+      code: 'settings_conflict',
+      detail: 'changed',
+      body: { code: 'settings_conflict', current: serverNow },
+    })
+
+    async function reachConflict() {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      api.apiPatch.mockRejectedValueOnce(conflictError())
+      renderSettingsPage('admin')
+      fireEvent.change(await screen.findByLabelText('Max upload size'), { target: { value: '100' } })
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+      return screen.findByTestId('settings-conflict')
+    }
+
+    it('shows the banner with both values and the two actions on 409', async () => {
+      const banner = await reachConflict()
+
+      expect(banner).toHaveTextContent(/someone else saved/i)
+      expect(banner).toHaveTextContent('100')
+      expect(banner).toHaveTextContent('77')
+      expect(screen.getByRole('button', { name: 'Reload latest' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Overwrite with mine' })).toBeInTheDocument()
+      // my edit is still in the form
+      expect(screen.getByLabelText('Max upload size')).toHaveValue(100)
+    })
+
+    it('Reload latest drops my edits and shows the server values', async () => {
+      await reachConflict()
+      fireEvent.click(screen.getByRole('button', { name: 'Reload latest' }))
+
+      await waitFor(() => expect(screen.getByLabelText('Max upload size')).toHaveValue(77))
+      expect(screen.queryByTestId('settings-conflict')).not.toBeInTheDocument()
+      expect(api.apiPatch).toHaveBeenCalledTimes(1)
+    })
+
+    it('Overwrite with mine resends my changes with the new updated_at', async () => {
+      await reachConflict()
+      api.apiPatch.mockResolvedValueOnce({ ...serverNow, max_upload_mb: 100, updated_at: '2026-03-03T00:00:00Z' })
+      fireEvent.click(screen.getByRole('button', { name: 'Overwrite with mine' }))
+
+      await waitFor(() => expect(api.apiPatch).toHaveBeenCalledTimes(2))
+      expect(api.apiPatch).toHaveBeenLastCalledWith('/api/settings', {
+        max_upload_mb: 100,
+        expected_updated_at: '2026-02-02T00:00:00Z',
+      })
+      await waitFor(() => expect(screen.queryByTestId('settings-conflict')).not.toBeInTheDocument())
+      expect(screen.getByLabelText('Max upload size')).toHaveValue(100)
+    })
   })
 })

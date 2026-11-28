@@ -1,13 +1,16 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { closeMobileNav } from '../../features/ui/uiSlice'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
 import Toaster from '../ui/Toast'
+import useDocumentTitle from '../../hooks/useDocumentTitle'
+import { pageLabelFor } from '../../lib/pageLabels'
 
 export default function AppLayout() {
   const dispatch = useDispatch()
   const mobileNavOpen = useSelector((s) => s.ui.mobileNavOpen)
+  useDocumentTitle(pageLabelFor(useLocation().pathname))
 
   return (
     /*
@@ -37,9 +40,9 @@ export default function AppLayout() {
         <Topbar />
 
         {/* Content area — scrollable on desktop, grows naturally on mobile */}
-        <div className="flex-1 min-[769px]:overflow-auto p-4 sm:p-5 min-[769px]:px-7 min-[769px]:py-6">
+        <main className="flex-1 min-[769px]:overflow-auto p-4 sm:p-5 min-[769px]:px-7 min-[769px]:py-6">
           <Outlet />
-        </div>
+        </main>
       </div>
 
       <Toaster />
