@@ -302,7 +302,7 @@ export default function DashboardPage() {
                 <h2 className="text-[13.5px] font-semibold">Recent analyses</h2>
                 <Link className="link" to="/history">View all →</Link>
               </div>
-              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Recent analyses table">
+              <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label="Recent analyses table">
                 {recentList.length === 0 ? (
                   <div className="p-[18px] text-[12.5px] text-muted">No recent analyses.</div>
                 ) : (
