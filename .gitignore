@@ -26,6 +26,12 @@ e2e/__screenshots__/
 e2e/.auth/
 test-results/
 playwright-report/
+# Also any per-run/per-config variant (outputDir: 'test-results-xyz'). These
+# dirs sit inside the Vite root, and Tailwind treats every non-ignored file as
+# a class source: Playwright streaming a trace into one makes `vite dev`
+# full-reload the page under test on every trace write — a reload loop.
+test-results*/
+playwright-report*/
 
 # claude code
 .claude/
