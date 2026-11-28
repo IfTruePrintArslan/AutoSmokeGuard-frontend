@@ -225,4 +225,74 @@ describe('usePolling chain integrity (D12)', () => {
 
     unmount()
   })
+
+  it('honours a fixed interval option instead of the 1s->5s backoff', async () => {
+    const { unmount } = renderHook(() => usePolling(thunkCreator, 'a1', { interval: 30000 }), {
+      wrapper: wrapperFor(testStore),
+    })
+    await flush()
+    expect(thunkCreator).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(29000)
+    })
+    expect(thunkCreator).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500)
+    })
+    expect(thunkCreator).toHaveBeenCalledTimes(2)
+    unmount()
+  })
+
+  it('interval may be a function of the last result', async () => {
+    const interval = (r) => (r?.payload === 'a1' ? 5000 : 30000)
+    const { unmount } = renderHook(() => usePolling(thunkCreator, 'a1', { interval }), {
+      wrapper: wrapperFor(testStore),
+    })
+    await flush()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5100)
+    })
+    expect(thunkCreator).toHaveBeenCalledTimes(2)
+    unmount()
+  })
+
+  it('stops on a 404 rejection by default, and can opt out', async () => {
+    const rejected = (status) => () => ({ type: 'x/rejected', payload: { status }, meta: { requestStatus: 'rejected' } })
+    const t404 = vi.fn(rejected(404))
+    const a = renderHook(() => usePolling(t404, 'a1'), { wrapper: wrapperFor(testStore) })
+    await flush()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60000)
+    })
+    expect(t404).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+    a.unmount()
+
+    const tOptOut = vi.fn(rejected(404))
+    const b = renderHook(() => usePolling(tOptOut, 'a1', { stopOnClientError: false }), {
+      wrapper: wrapperFor(testStore),
+    })
+    await flush()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20000)
+    })
+    expect(tOptOut.mock.calls.length).toBeGreaterThan(2)
+    b.unmount()
+  })
+
+  it('keeps retrying with backoff on 5xx and network errors', async () => {
+    const t = vi.fn(() => ({ type: 'x/rejected', payload: { status: 503 }, meta: { requestStatus: 'rejected' } }))
+    const { unmount } = renderHook(() => usePolling(t, 'a1', { interval: 1000 }), {
+      wrapper: wrapperFor(testStore),
+    })
+    await flush()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000)
+    })
+    const n = t.mock.calls.length
+    expect(n).toBeGreaterThan(2)
+    // Backed off: fewer than one call per second.
+    expect(n).toBeLessThan(8)
+    unmount()
+  })
 })
