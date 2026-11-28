@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import { MemoryRouter } from 'react-router-dom'
@@ -97,5 +97,134 @@ describe('Topbar — command palette focus management (D21)', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: /search analyses/i })).not.toBeInTheDocument()
     expect(document.activeElement).toBe(openBtn)
+  })
+})
+
+describe('Topbar — command palette search results (B-L4-5, B-L4-8)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function deferred() {
+    let resolve
+    let reject
+    const promise = new Promise((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  // Flush resolved promise continuations inside act so React state updates land.
+  async function settle() {
+    await act(async () => {})
+  }
+
+  function openPalette() {
+    fireEvent.click(screen.getByRole('button', { name: 'Open search' }))
+    return screen.getByRole('textbox', { name: /search analyses by filename/i })
+  }
+
+  function typeQuery(input, value) {
+    fireEvent.change(input, { target: { value } })
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+  }
+
+  const truckRow = { analysis_id: 'a-2', media: { filename: 'truck-night.mp4' }, status: 'completed', overall_severity: null }
+  const streetRow = { analysis_id: 'a-1', media: { filename: 'street-tr.jpg' }, status: 'completed', overall_severity: null }
+
+  it('ignores a late response for an earlier query and shows only the latest query results', async () => {
+    const slowTr = deferred()
+    const fastTruck = deferred()
+    api.apiGet.mockImplementation((path) =>
+      path.includes('search=tr&') ? slowTr.promise : fastTruck.promise
+    )
+    renderTopbar()
+    const input = openPalette()
+
+    typeQuery(input, 'tr')
+    expect(api.apiGet).toHaveBeenCalledTimes(1)
+    const firstOptions = api.apiGet.mock.calls[0][1]
+
+    typeQuery(input, 'truck-night')
+    expect(api.apiGet).toHaveBeenCalledTimes(2)
+    // The superseded request is aborted so it cannot resolve into state.
+    expect(firstOptions.signal.aborted).toBe(true)
+
+    await act(async () => {
+      fastTruck.resolve({ results: [truckRow] })
+    })
+    await settle()
+    expect(screen.getByText('truck-night.mp4')).toBeInTheDocument()
+
+    // The slow "tr" response arrives last and must be ignored.
+    await act(async () => {
+      slowTr.resolve({ results: [streetRow] })
+    })
+    await settle()
+    expect(screen.getByText('truck-night.mp4')).toBeInTheDocument()
+    expect(screen.queryByText('street-tr.jpg')).not.toBeInTheDocument()
+  })
+
+  it('does not show the previous query results while the new query is loading', async () => {
+    const second = deferred()
+    api.apiGet
+      .mockResolvedValueOnce({ results: [streetRow] })
+      .mockImplementationOnce(() => second.promise)
+    renderTopbar()
+    const input = openPalette()
+
+    typeQuery(input, 'tr')
+    await settle()
+    expect(screen.getByText('street-tr.jpg')).toBeInTheDocument()
+
+    typeQuery(input, 'truck')
+    // Old results are cleared and a loading state is shown until the new response.
+    expect(screen.queryByText('street-tr.jpg')).not.toBeInTheDocument()
+    expect(screen.getByText(/Searching/)).toBeInTheDocument()
+
+    await act(async () => {
+      second.resolve({ results: [truckRow] })
+    })
+    await settle()
+    expect(screen.getByText('truck-night.mp4')).toBeInTheDocument()
+  })
+
+  it('shows a distinct error line, not "No matches", when the search request fails', async () => {
+    api.apiGet.mockRejectedValue(new api.ApiError({ status: 500, detail: 'Server error.' }))
+    renderTopbar()
+    const input = openPalette()
+
+    typeQuery(input, 'truck')
+    await settle()
+
+    expect(screen.getByText('Search failed — try again.')).toBeInTheDocument()
+    expect(screen.queryByText(/No matches/)).not.toBeInTheDocument()
+  })
+
+  it('clears the list when the input is emptied and does not bring old rows back on retype', async () => {
+    api.apiGet.mockResolvedValue({ results: [truckRow] })
+    renderTopbar()
+    const input = openPalette()
+
+    typeQuery(input, 'truck')
+    await settle()
+    expect(screen.getByText('truck-night.mp4')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: '' } })
+    expect(screen.queryByText('truck-night.mp4')).not.toBeInTheDocument()
+    expect(screen.getByText('Start typing to search analyses by filename.')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: 't' } })
+    expect(screen.queryByText('truck-night.mp4')).not.toBeInTheDocument()
+    expect(screen.queryByText(/No matches/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Searching/)).toBeInTheDocument()
   })
 })
