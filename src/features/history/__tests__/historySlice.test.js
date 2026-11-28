@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { configureStore } from '@reduxjs/toolkit'
 import reducer, {
   fetchHistory,
@@ -99,6 +99,35 @@ describe('historySlice thunks', () => {
     await store.dispatch(fetchHistory({ page: 1, page_size: 10, severity: '', search: 'clip' }))
 
     expect(api.apiGet).toHaveBeenCalledWith('/api/history?page=1&page_size=10&search=clip')
+  })
+
+  describe('tz_offset for date filters', () => {
+    afterEach(() => vi.restoreAllMocks())
+    const empty = { count: 0, page: 1, pages: 1, page_size: 10, results: [] }
+
+    it('sends tz_offset=300 (minutes east of UTC) for UTC+5 when a date is set', async () => {
+      vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-300)
+      api.apiGet.mockResolvedValueOnce(empty)
+      await createTestStore().dispatch(fetchHistory({ page: 1, date_to: '2026-03-10' }))
+      const [path] = api.apiGet.mock.calls[0]
+      expect(new URLSearchParams(path.split('?')[1]).get('tz_offset')).toBe('300')
+    })
+
+    it('omits tz_offset when no date filter is set', async () => {
+      vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-300)
+      api.apiGet.mockResolvedValueOnce(empty)
+      await createTestStore().dispatch(fetchHistory({ page: 1, date_from: '', date_to: '' }))
+      expect(api.apiGet.mock.calls[0][0]).not.toContain('tz_offset')
+    })
+
+    it("uses date_from's offset when both dates are set and offsets differ (DST)", async () => {
+      vi.spyOn(Date.prototype, 'getTimezoneOffset').mockImplementation(function () {
+        return this.getMonth() < 6 ? 300 : 240 // US Eastern-like: EST winter, EDT summer
+      })
+      api.apiGet.mockResolvedValueOnce(empty)
+      await createTestStore().dispatch(fetchHistory({ date_from: '2026-02-01', date_to: '2026-07-01' }))
+      expect(new URLSearchParams(api.apiGet.mock.calls[0][0].split('?')[1]).get('tz_offset')).toBe('-300')
+    })
   })
 
   it('fetchHistory: rejected surfaces the error detail', async () => {
