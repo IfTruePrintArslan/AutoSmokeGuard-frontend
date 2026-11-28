@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import usePolling from '../hooks/usePolling'
 import {
   pollStatus,
+  syncActiveJobs,
   fetchAnalysis,
   generateReport,
   startAnalysis,
@@ -150,6 +151,8 @@ function JobPoller({ jobId }) {
   return null
 }
 
+const INDEX_REFRESH_MS = 5000
+
 /* ───────────────────────── Index (list) view ───────────────────────── */
 function AnalysisIndexView() {
   const dispatch = useDispatch()
@@ -164,11 +167,31 @@ function AnalysisIndexView() {
 
   const load = useCallback(() => {
     dispatch(fetchHistory({ page: 1, page_size: 20, ordering: '-created_at' }))
+    dispatch(syncActiveJobs())
   }, [dispatch])
 
   useEffect(() => {
     load()
   }, [load])
+
+  // Keep the table and the tracked set in step with the server while the
+  // page is open (jobs may be started/finished elsewhere).
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) load()
+    }, INDEX_REFRESH_MS)
+    return () => clearInterval(t)
+  }, [load])
+
+  // Refresh the table as soon as a tracked job reaches a terminal state
+  // (the active set shrinks) instead of leaving "Queued 0 0.00" rows.
+  const prevActiveCount = useRef(activeJobIds.length)
+  useEffect(() => {
+    if (activeJobIds.length < prevActiveCount.current) {
+      dispatch(fetchHistory({ page: 1, page_size: 20, ordering: '-created_at' }))
+    }
+    prevActiveCount.current = activeJobIds.length
+  }, [activeJobIds.length, dispatch])
 
   // One-time sweep of anything already terminal from a previous session/tab
   // so a stale entry can never inflate the "N active" count on first paint.
@@ -226,6 +249,9 @@ function AnalysisIndexView() {
                     className="text-left w-full bg-transparent border-none p-0 cursor-pointer"
                     onClick={() => navigate(`/analysis/${job.analysis_id}`)}
                   >
+                    {job.filename && (
+                      <div className="text-[13px] font-[550] truncate" title={job.filename}>{job.filename}</div>
+                    )}
                     <div className="flex justify-between text-[13px]">
                       <b className="font-[550]">{job.stage || 'Processing'}</b>
                       <span className="mono text-accent font-semibold text-[12px]">{job.progress ?? 0}%</span>
