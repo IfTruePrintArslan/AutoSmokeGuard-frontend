@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { render, screen, act } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import { MemoryRouter } from 'react-router-dom'
@@ -24,20 +24,21 @@ function mockMatchMedia(matchesFor) {
   })
 }
 
-function renderSidebar({ mobileNavOpen = false } = {}) {
+function renderSidebar({ mobileNavOpen = false, sidebarCollapsed = false } = {}) {
   const store = configureStore({
     reducer: { auth: authReducer, ui: uiReducer, analysis: analysisReducer },
     preloadedState: {
-      ui: { sidebarOpen: true, mobileNavOpen, sidebarCollapsed: false, toasts: [] },
+      ui: { mobileNavOpen, sidebarCollapsed, toasts: [] },
     },
   })
-  return render(
+  const utils = render(
     <Provider store={store}>
       <MemoryRouter initialEntries={['/dashboard']}>
         <Sidebar />
       </MemoryRouter>
     </Provider>
   )
+  return { ...utils, store }
 }
 
 describe('Sidebar — footer promo', () => {
@@ -91,5 +92,80 @@ describe('Sidebar — off-canvas drawer tab order (D26)', () => {
     const aside = container.querySelector('aside')
     expect(aside.hasAttribute('inert')).toBe(false)
     expect(aside).not.toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+describe('Sidebar — drawer modal behaviour (B-L7-1)', () => {
+  afterEach(() => {
+    delete window.matchMedia
+    document.body.style.overflow = ''
+  })
+
+  it('locks body scroll while the drawer is open and releases on close', () => {
+    mockMatchMedia(() => true)
+    const { store } = renderSidebar({ mobileNavOpen: true })
+    expect(document.body.style.overflow).toBe('hidden')
+    act(() => {
+      store.dispatch({ type: 'ui/closeMobileNav' })
+    })
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('does not lock body scroll on the desktop rail', () => {
+    mockMatchMedia(() => false)
+    renderSidebar({ mobileNavOpen: true })
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('moves focus into the drawer when it opens', () => {
+    mockMatchMedia(() => true)
+    const { container } = renderSidebar({ mobileNavOpen: true })
+    expect(container.querySelector('aside').contains(document.activeElement)).toBe(true)
+  })
+
+  it('closes on Escape', () => {
+    mockMatchMedia(() => true)
+    const { store } = renderSidebar({ mobileNavOpen: true })
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(store.getState().ui.mobileNavOpen).toBe(false)
+  })
+})
+
+describe('Sidebar — closes when crossing to desktop (B-L7-6)', () => {
+  afterEach(() => {
+    delete window.matchMedia
+  })
+
+  it('resets mobileNavOpen when the viewport is >=769px', () => {
+    mockMatchMedia(() => false)
+    const { store } = renderSidebar({ mobileNavOpen: true })
+    expect(store.getState().ui.mobileNavOpen).toBe(false)
+  })
+})
+
+describe('Sidebar — collapse persistence (B-L7-7)', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => {
+    delete window.matchMedia
+    localStorage.clear()
+  })
+
+  it('writes the collapsed state to localStorage when toggled', () => {
+    mockMatchMedia(() => false)
+    renderSidebar()
+    act(() => {
+      screen.getByRole('button', { name: 'Collapse sidebar' }).click()
+    })
+    expect(localStorage.getItem('asg.sidebarCollapsed')).toBe('1')
+  })
+
+  it('uiSlice initial state reads the persisted value', async () => {
+    localStorage.setItem('asg.sidebarCollapsed', '1')
+    const { loadCollapsed } = await import('../../features/ui/uiSlice')
+    expect(loadCollapsed()).toBe(true)
+    localStorage.removeItem('asg.sidebarCollapsed')
+    expect(loadCollapsed()).toBe(false)
   })
 })
