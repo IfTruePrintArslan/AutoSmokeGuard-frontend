@@ -192,3 +192,19 @@ svg text {
     @apply bg-[#161616] border-line-2 text-text;
   }
 }
+
+/* Horizontal-scroll affordance for wide tables: edge shadows appear only
+   while there is more content in that direction, plus a thin visible bar. */
+.scroll-x-affordance {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  background:
+    linear-gradient(to right, var(--color-surface) 30%, transparent) left center / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--color-surface) 30%, transparent) right center / 24px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(148, 163, 184, 0.35), transparent) left center / 10px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(148, 163, 184, 0.35), transparent) right center / 10px 100% no-repeat scroll;
+}
+.scroll-x-affordance:focus-visible {
+  outline: 2px solid var(--accent, #fafafa);
+  outline-offset: -2px;
+}
