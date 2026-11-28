@@ -18,6 +18,13 @@ const initialState = {
   },
   status: 'idle',
   error: null,
+  // HTTP status + per-field messages of the last failed fetch (400 validation
+  // errors carry `errors: {field: [msg]}`), so the page can surface them.
+  errorStatus: null,
+  fieldErrors: null,
+  // requestId of the newest in-flight fetch. Responses for any other request
+  // are stale (a slower, older request landing late) and must be ignored.
+  currentRequestId: null,
   // True when the last fetch asked for a page the server no longer has (DRF
   // answers `NotFound` for any page past the end). Deleting the only row on
   // the last page is the common way to get here. The page component is
@@ -27,7 +34,7 @@ const initialState = {
 }
 
 function extractRejection(err) {
-  if (err instanceof ApiError) return { status: err.status, detail: err.detail, code: err.code }
+  if (err instanceof ApiError) return { status: err.status, detail: err.detail, code: err.code, errors: err.errors || null }
   return { status: 0, detail: err?.message || 'Something went wrong.', code: null }
 }
 
@@ -70,6 +77,14 @@ const historySlice = createSlice({
       state.filters = initialState.filters
       state.page = 1
     },
+    // Apply URL state (filters + page + pageSize) in one action so setting the
+    // page size can never clobber the page.
+    hydrate(state, action) {
+      const { filters, page, pageSize } = action.payload
+      state.filters = { ...initialState.filters, ...filters }
+      state.page = page > 0 ? page : 1
+      state.pageSize = pageSize > 0 ? pageSize : initialState.pageSize
+    },
     setPage(state, action) {
       state.page = action.payload
     },
@@ -80,12 +95,16 @@ const historySlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchHistory.pending, (state) => {
+      .addCase(fetchHistory.pending, (state, action) => {
+        state.currentRequestId = action.meta.requestId
         state.status = 'pending'
         state.error = null
+        state.errorStatus = null
+        state.fieldErrors = null
         state.pageOutOfRange = false
       })
       .addCase(fetchHistory.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.currentRequestId) return
         state.status = 'fulfilled'
         state.items = action.payload.results
         state.count = action.payload.count
@@ -95,9 +114,18 @@ const historySlice = createSlice({
         state.pageOutOfRange = false
       })
       .addCase(fetchHistory.rejected, (state, action) => {
+        if (action.meta.requestId !== state.currentRequestId) return
         state.status = 'rejected'
         state.error = action.payload?.detail || 'Failed to load history.'
-        if (!isPageOutOfRange(action.payload)) return
+        state.errorStatus = action.payload?.status ?? null
+        state.fieldErrors = action.payload?.errors || null
+        if (!isPageOutOfRange(action.payload)) {
+          // Don't keep presenting the previous (differently filtered) rows as
+          // if they were the result of the current controls.
+          state.items = []
+          state.count = 0
+          return
+        }
         // The requested page is gone (the last row on it was just deleted).
         // Leaving `items` untouched would keep rendering rows the server has
         // confirmed do not exist — including the one the user just deleted,
@@ -112,7 +140,7 @@ const historySlice = createSlice({
   },
 })
 
-export const { setFilter, setFilters, resetFilters, setPage, setPageSize } = historySlice.actions
+export const { setFilter, setFilters, resetFilters, hydrate, setPage, setPageSize } = historySlice.actions
 
 // The page the component should clamp to after an out-of-range fetch, or
 // null when nothing needs clamping. Dispatch `setPage(...)` with it and the
