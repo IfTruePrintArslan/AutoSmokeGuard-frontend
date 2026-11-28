@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { login } from '../features/auth/authSlice'
 import AuthHero from '../components/auth/AuthHero'
 import { validateEmail, validatePassword } from '../lib/validation'
-import { splitServerErrors } from '../lib/formErrors'
+import { splitServerErrors, throttleMessage } from '../lib/formErrors'
 
 const inputCls = (hasError) =>
   `h-[42px] w-full border rounded-[9px] bg-surface flex items-center px-[14px] text-[13.5px] text-text font-[inherit] outline-none transition-[border-color] duration-150 placeholder:text-muted ${hasError ? 'border-[#f87171] mb-1.5 focus:border-[#f87171]' : 'border-line-2 mb-[18px] focus:border-line-2 focus:shadow-[0_0_0_2px_rgba(250,250,250,0.06)]'}`
@@ -37,13 +37,14 @@ export default function LoginPage() {
     setInlineError('')
     const result = await dispatch(login({ email: email.trim(), password }))
     if (login.fulfilled.match(result)) {
-      const from = location.state?.from?.pathname || '/dashboard'
+      const f = location.state?.from
+      const from = f?.pathname ? `${f.pathname}${f.search || ''}${f.hash || ''}` : '/dashboard'
       navigate(from, { replace: true })
     } else {
       const { fieldErrors, inlineError: msg } = splitServerErrors(
         result.payload,
         ['email', 'password'],
-        'Too many sign-in attempts. Please wait about a minute and try again.'
+        throttleMessage('Too many sign-in attempts.', result.payload)
       )
       setErrors((prev) => ({ ...prev, ...fieldErrors }))
       setInlineError(msg)
@@ -69,11 +70,12 @@ export default function LoginPage() {
             <label htmlFor="login-email" className="block text-[12.5px] font-[560] mb-[7px] text-[#d4d4d4]">Email</label>
             <input
               id="login-email"
+              autoFocus
               type="email"
               className={inputCls(!!errors.email)}
               placeholder="hamza@transport.gov.pk"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setErrors((prev) => ({ ...prev, email: '' })) }}
+              onChange={(e) => { setEmail(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, email: '' })) }}
               onBlur={() => setErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
               autoComplete="email"
               aria-invalid={!!errors.email}
@@ -93,7 +95,7 @@ export default function LoginPage() {
               className={inputCls(!!errors.password)}
               placeholder="••••••••••"
               value={password}
-              onChange={(e) => { setPassword(e.target.value); setErrors((prev) => ({ ...prev, password: '' })) }}
+              onChange={(e) => { setPassword(e.target.value); setInlineError(''); setErrors((prev) => ({ ...prev, password: '' })) }}
               onBlur={() => setErrors((prev) => ({ ...prev, password: validatePassword(password, false) }))}
               autoComplete="current-password"
               aria-invalid={!!errors.password}

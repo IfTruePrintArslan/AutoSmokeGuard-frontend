@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom'
@@ -173,6 +173,60 @@ describe('UploadPage', () => {
     expect(screen.getByText(/stricter requires higher-confidence/i)).toBeInTheDocument()
   })
 
+  describe('upload dropzone keyboard and pointer access (B-L7-12)', () => {
+    it('is a non-interactive group with exactly one focusable control, the browse button', async () => {
+      renderUploadPage()
+
+      const zone = await screen.findByRole('group', { name: 'Upload media' })
+      // No interactive role or tab stop on the container itself: that is what
+      // made axe report nested-interactive around the browse control.
+      expect(zone).not.toHaveAttribute('role', 'button')
+      expect(zone).not.toHaveAttribute('tabindex')
+      expect(zone.querySelectorAll('[role="button"], [tabindex]')).toHaveLength(0)
+
+      const browse = within(zone).getByRole('button', { name: 'browse files' })
+      expect(browse.tagName).toBe('BUTTON')
+      expect(browse).toHaveAttribute('type', 'button')
+      expect(browse).not.toHaveAttribute('tabindex', '-1')
+    })
+
+    it('opens the file picker from the browse button (keyboard-activatable native button)', async () => {
+      renderUploadPage()
+
+      const input = document.querySelector('input[type="file"]')
+      const pickerSpy = vi.spyOn(input, 'click').mockImplementation(() => {})
+      const browse = await screen.findByRole('button', { name: 'browse files' })
+
+      fireEvent.click(browse)
+
+      expect(pickerSpy).toHaveBeenCalledTimes(1)
+      pickerSpy.mockRestore()
+    })
+
+    it('still opens the file picker when the dropzone itself is clicked', async () => {
+      renderUploadPage()
+
+      const input = document.querySelector('input[type="file"]')
+      const pickerSpy = vi.spyOn(input, 'click').mockImplementation(() => {})
+      const zone = await screen.findByRole('group', { name: 'Upload media' })
+
+      fireEvent.click(zone)
+
+      expect(pickerSpy).toHaveBeenCalledTimes(1)
+      pickerSpy.mockRestore()
+    })
+
+    it('still accepts a drag-and-drop of files onto the dropzone', async () => {
+      const { store } = renderUploadPage()
+      const zone = await screen.findByRole('group', { name: 'Upload media' })
+
+      fireEvent.drop(zone, { dataTransfer: { files: [makeFile('dropped.mp4', 1024)] } })
+
+      expect(await screen.findByText('dropped.mp4')).toBeInTheDocument()
+      expect(store.getState().upload.items.some((i) => i.name === 'dropped.mp4')).toBe(true)
+    })
+  })
+
   describe('Start analysis when the media already has a run in flight (B-L3-6)', () => {
     it('navigates to the running analysis for a single file instead of reporting a failure', async () => {
       api.apiUpload.mockResolvedValueOnce({ media_id: 'm1' })
@@ -212,5 +266,27 @@ describe('UploadPage', () => {
       const toasts = store.getState().ui.toasts.map((t) => t.message)
       expect(toasts.some((m) => /failed to start/i.test(m))).toBe(false)
     })
+  })
+
+  it('initialises the panel from system settings, shows "Using system defaults", and Custom + Reset after a change (B-L6-4)', async () => {
+    api.apiGet.mockResolvedValue({
+      allowed_image_formats: ['jpg'], allowed_video_formats: ['mp4'], max_upload_mb: 512,
+      smoke_mask_threshold: 0.7, frame_sample_rate: 10, auto_generate_pdf: false,
+    })
+    const { store } = renderUploadPage()
+    expect(await screen.findByText('Using system defaults')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('slider', { name: /smoke sensitivity/i })).toHaveAttribute('aria-valuenow', '90')
+    )
+    expect(screen.getByLabelText('Auto-generate PDF report')).not.toBeChecked()
+    expect(store.getState().analysis.settings.sensitivity).toBeNull()
+
+    fireEvent.click(screen.getByLabelText('Auto-generate PDF report'))
+    expect(await screen.findByText('Custom')).toBeInTheDocument()
+    expect(store.getState().analysis.settings.autoPdf).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: /reset to defaults/i }))
+    expect(await screen.findByText('Using system defaults')).toBeInTheDocument()
+    expect(store.getState().analysis.settings.autoPdf).toBeNull()
   })
 })

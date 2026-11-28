@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { configureStore } from '@reduxjs/toolkit'
 import reducer, {
   toApiSettings,
+  setSetting,
+  resetSettings,
+  resolveDisplaySettings,
+  maskThresholdToSensitivity,
   startAnalysis,
   pollStatus,
   fetchAnalysis,
@@ -52,7 +56,7 @@ function statusObj(job_id, overrides = {}) {
 
 /* ─────────────────── D7: the sensitivity control direction ─────────────── */
 describe('toApiSettings sensitivity mapping (D7)', () => {
-  const base = { model: 'yolov8-2.3', frameSampling: 'every5', autoPdf: true }
+  const base = { frameSampling: 'every5', autoPdf: true }
 
   it('maps the slider ASCENDING onto confidence_threshold — higher = stricter', () => {
     // The track reads Low | Balanced | Strict left to right, so the right
@@ -85,15 +89,52 @@ describe('toApiSettings sensitivity mapping (D7)', () => {
   it('clamps out-of-range slider values before mapping', () => {
     expect(toApiSettings({ ...base, sensitivity: -20 }).confidence_threshold).toBe(0.15)
     expect(toApiSettings({ ...base, sensitivity: 900 }).confidence_threshold).toBe(0.75)
-    expect(toApiSettings({ ...base, sensitivity: undefined }).confidence_threshold).toBe(0.45)
+    // An untouched (null/undefined) slider sends nothing at all.
+    expect(toApiSettings({ ...base, sensitivity: undefined })).not.toHaveProperty('confidence_threshold')
   })
 
   it('maps frame sampling and the pdf toggle, and omits presentational toggles', () => {
     const mapped = toApiSettings({ ...base, frameSampling: 'every10', sensitivity: 50, autoPdf: false, plateRedaction: true, nightMode: true })
     expect(mapped.frame_sample_rate).toBe(10)
     expect(mapped.auto_generate_pdf).toBe(false)
+    expect(mapped).not.toHaveProperty('model')
     expect(mapped).not.toHaveProperty('plateRedaction')
     expect(mapped).not.toHaveProperty('nightMode')
+  })
+})
+
+describe('toApiSettings sends only user overrides (B-L6-4 / B-L2-4)', () => {
+  it('sends nothing for untouched settings and never a model', () => {
+    expect(toApiSettings(reducer(undefined, { type: '@@init' }).settings)).toEqual({})
+  })
+
+  it('sends only the changed field', () => {
+    const s = reducer(undefined, setSetting({ key: 'autoPdf', value: false }))
+    expect(toApiSettings(s.settings)).toEqual({ auto_generate_pdf: false })
+  })
+
+  it('maps the system smoke_mask_threshold back to the slider position', () => {
+    expect(maskThresholdToSensitivity(0.25)).toBe(0)
+    expect(maskThresholdToSensitivity(0.5)).toBe(50)
+    expect(maskThresholdToSensitivity(0.75)).toBe(100)
+    expect(maskThresholdToSensitivity(0.7)).toBe(90)
+  })
+
+  it('resolveDisplaySettings follows system defaults until overridden; reset clears overrides', () => {
+    const system = { smoke_mask_threshold: 0.7, frame_sample_rate: 7, auto_generate_pdf: false }
+    let st = reducer(undefined, { type: '@@init' })
+    expect(resolveDisplaySettings(st.settings, system)).toMatchObject({ sensitivity: 90, frameSampling: 'every7', autoPdf: false })
+    st = reducer(st, setSetting({ key: 'sensitivity', value: 20 }))
+    expect(resolveDisplaySettings(st.settings, system).sensitivity).toBe(20)
+    st = reducer(st, resetSettings())
+    expect(resolveDisplaySettings(st.settings, system).sensitivity).toBe(90)
+  })
+
+  it('startAnalysis posts no settings key when nothing was overridden', async () => {
+    api.apiPost.mockResolvedValue({ analysis_id: 'a1', job_id: 'a1', status: 'queued' })
+    const store = createTestStore()
+    await store.dispatch(startAnalysis({ media_id: 'm1', settings: store.getState().analysis.settings }))
+    expect(api.apiPost).toHaveBeenCalledWith('/api/analyze', { media_id: 'm1' })
   })
 })
 

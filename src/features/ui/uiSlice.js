@@ -1,11 +1,20 @@
 import { createSlice } from '@reduxjs/toolkit'
 
+export const SIDEBAR_COLLAPSED_KEY = 'asg.sidebarCollapsed'
+
+export function loadCollapsed() {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 const initialState = {
-  sidebarOpen: true,
   // Mobile off-canvas drawer (only relevant below lg). Closed by default.
   mobileNavOpen: false,
   // Rail collapse — only applies at ≥769px in-flow sidebar; ignored on mobile drawer.
-  sidebarCollapsed: false,
+  sidebarCollapsed: loadCollapsed(),
   // Global toast queue, rendered by <Toaster/> in AppLayout.
   toasts: [],
 }
@@ -14,9 +23,6 @@ const uiSlice = createSlice({
   name: 'ui',
   initialState,
   reducers: {
-    toggleSidebar(state) {
-      state.sidebarOpen = !state.sidebarOpen
-    },
     openMobileNav(state) {
       state.mobileNavOpen = true
     },
@@ -44,7 +50,6 @@ const uiSlice = createSlice({
 })
 
 export const {
-  toggleSidebar,
   openMobileNav,
   closeMobileNav,
   toggleMobileNav,
