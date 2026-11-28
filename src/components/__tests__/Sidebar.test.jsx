@@ -169,3 +169,18 @@ describe('Sidebar — collapse persistence (B-L7-7)', () => {
     expect(loadCollapsed()).toBe(false)
   })
 })
+
+describe('Sidebar — nav landmarks are labelled (B-L7-13)', () => {
+  afterEach(() => {
+    delete window.matchMedia
+  })
+
+  it('gives each <nav> a distinct accessible name', () => {
+    mockMatchMedia(() => false)
+    const { container } = renderSidebar()
+    const navs = [...container.querySelectorAll('nav')]
+    const names = navs.map((n) => n.getAttribute('aria-label'))
+    expect(names.every(Boolean)).toBe(true)
+    expect(new Set(names).size).toBe(navs.length)
+  })
+})
