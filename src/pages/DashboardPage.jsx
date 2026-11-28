@@ -17,6 +17,8 @@ import DetectionsTooltip from '../components/DetectionsTooltip'
 import SeverityDistribution from '../components/SeverityDistribution'
 import UploadQueue from '../components/UploadQueue'
 import SeverityBadge from '../components/ui/SeverityBadge'
+import StatusBadge from '../components/ui/StatusBadge'
+import { isFinished } from '../lib/analysisStatus'
 import Skeleton from '../components/ui/Skeleton'
 import ErrorState from '../components/ui/ErrorState'
 import EmptyState from '../components/ui/EmptyState'
@@ -317,6 +319,7 @@ export default function DashboardPage() {
                           </span>
                         </th>
                         <th>Confidence</th>
+                        <th>Status</th>
                         <th>Severity</th>
                         <th><span className="sr-only">Actions</span></th>
                       </tr>
@@ -328,9 +331,10 @@ export default function DashboardPage() {
                               <div className="text-[13px] font-[550] truncate max-w-[160px]">{row.media?.filename}</div>
                             </div>
                           </td>
-                          <td className="mono">{row.total_vehicles ?? 0}</td>
-                          <td className="mono">{fmtConfidence(row.avg_confidence)}</td>
-                          <td>{row.overall_severity ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
+                          <td className="mono">{isFinished(row) ? (row.total_vehicles ?? 0) : '—'}</td>
+                          <td className="mono">{isFinished(row) ? fmtConfidence(row.avg_confidence) : '—'}</td>
+                          <td><StatusBadge status={row.status} /></td>
+                          <td>{isFinished(row) && row.overall_severity ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                           <td><Link className="link" to={`/analysis/${row.analysis_id}`}>View</Link></td>
                         </tr>
                       ))}
