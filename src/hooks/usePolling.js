@@ -4,6 +4,21 @@ import { useDispatch } from 'react-redux'
 const START_MS = 1000
 const MAX_MS = 5000
 const BACKOFF = 1.5
+const ERROR_BACKOFF = 2
+const MAX_ERROR_MS = 60000
+// HTTP statuses that will not fix themselves by asking again.
+const CLIENT_ERROR_STATUSES = new Set([400, 401, 403, 404])
+
+function isRejected(result) {
+  return (
+    result?.meta?.requestStatus === 'rejected' ||
+    (typeof result?.type === 'string' && result.type.endsWith('/rejected'))
+  )
+}
+
+function isClientError(result) {
+  return isRejected(result) && CLIENT_ERROR_STATUSES.has(Number(result?.payload?.status))
+}
 
 /**
  * Polls a Redux thunk on an interval with exponential backoff (starts at
@@ -30,8 +45,19 @@ const BACKOFF = 1.5
  *   thunk's settled action, return true to stop polling (e.g. once a status
  *   reaches a terminal value)
  * @param {boolean} [options.enabled=true]
+ * @param {number | ((result: any) => number)} [options.interval]  fixed delay
+ *   in ms between ticks (or a function of the last settled action returning
+ *   it), replacing the default 1s->5s backoff. Failed ticks (5xx/network) back
+ *   off exponentially from this value, capped at 60s, and recover on success.
+ * @param {boolean} [options.stopOnClientError=true]  stop polling when the
+ *   thunk rejects with a payload `status` of 400/401/403/404 (retrying cannot
+ *   help). 5xx, 429 and network failures (status 0) always keep retrying.
  */
-export default function usePolling(thunkCreator, id, { isDone, enabled = true } = {}) {
+export default function usePolling(
+  thunkCreator,
+  id,
+  { isDone, enabled = true, interval, stopOnClientError = true } = {}
+) {
   const dispatch = useDispatch()
   const timeoutRef = useRef(null)
   const delayRef = useRef(START_MS)
@@ -39,9 +65,15 @@ export default function usePolling(thunkCreator, id, { isDone, enabled = true } 
   const inFlightRef = useRef(false)
   const epochRef = useRef(0)
   const isDoneRef = useRef(isDone)
+  const intervalRef = useRef(interval)
+  const stopOnClientErrorRef = useRef(stopOnClientError)
+  const failuresRef = useRef(0)
+  const lastResultRef = useRef(undefined)
 
   useEffect(() => {
     isDoneRef.current = isDone
+    intervalRef.current = interval
+    stopOnClientErrorRef.current = stopOnClientError
   })
 
   useEffect(() => {
@@ -54,6 +86,8 @@ export default function usePolling(thunkCreator, id, { isDone, enabled = true } 
     stoppedRef.current = false
     inFlightRef.current = false
     delayRef.current = START_MS
+    failuresRef.current = 0
+    lastResultRef.current = undefined
 
     const isCurrent = () => epoch === epochRef.current && !stoppedRef.current
 
@@ -69,8 +103,19 @@ export default function usePolling(thunkCreator, id, { isDone, enabled = true } 
       // Never leak a handle: if something already scheduled, that timer is
       // this chain's and must be replaced, not orphaned.
       clearPending()
-      const delay = delayRef.current
-      delayRef.current = Math.min(delayRef.current * BACKOFF, MAX_MS)
+      let delay
+      const configured = intervalRef.current
+      if (configured !== undefined && configured !== null) {
+        const base =
+          typeof configured === 'function' ? configured(lastResultRef.current) : configured
+        delay = Number.isFinite(base) && base > 0 ? base : START_MS
+        if (failuresRef.current > 0) {
+          delay = Math.min(delay * ERROR_BACKOFF ** failuresRef.current, Math.max(MAX_ERROR_MS, delay))
+        }
+      } else {
+        delay = delayRef.current
+        delayRef.current = Math.min(delayRef.current * BACKOFF, MAX_MS)
+      }
       timeoutRef.current = setTimeout(() => {
         timeoutRef.current = null
         tick()
@@ -91,6 +136,12 @@ export default function usePolling(thunkCreator, id, { isDone, enabled = true } 
         if (epoch === epochRef.current) inFlightRef.current = false
       }
       if (!isCurrent()) return
+      lastResultRef.current = result
+      failuresRef.current = isRejected(result) ? failuresRef.current + 1 : 0
+      if (stopOnClientErrorRef.current && isClientError(result)) {
+        stoppedRef.current = true
+        return
+      }
       if (isDoneRef.current && isDoneRef.current(result)) {
         stoppedRef.current = true
         return
