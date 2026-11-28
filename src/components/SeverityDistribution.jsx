@@ -46,7 +46,7 @@ export default function SeverityDistribution({
       {/* 1. Card header — never shrinks */}
       <div className="card-head shrink-0">
         <div>
-          <h3>{title}</h3>
+          <h2>{title}</h2>
           {subtitle ? <div className="sub">{subtitle}</div> : null}
         </div>
       </div>
@@ -66,6 +66,7 @@ export default function SeverityDistribution({
             <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={100} initialDimension={DONUT_INITIAL_DIMENSION}>
               <PieChart accessibilityLayer={false}>
                 <Pie
+                  rootTabIndex={-1}
                   data={data}
                   cx="50%"
                   cy="50%"
