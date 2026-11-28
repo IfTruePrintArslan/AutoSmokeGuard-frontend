@@ -6,6 +6,8 @@ import Skeleton from '../components/ui/Skeleton'
 import EmptyState from '../components/ui/EmptyState'
 import ErrorState from '../components/ui/ErrorState'
 import Pagination from '../components/ui/Pagination'
+import TableScroll from '../components/ui/TableScroll'
+import useMediaQuery from '../hooks/useMediaQuery'
 import SeverityBadge from '../components/ui/SeverityBadge'
 import { pushToast } from '../features/ui/uiSlice'
 
@@ -29,18 +31,10 @@ function shortId(id) {
   return id ? id.slice(0, 8) : '—'
 }
 
-// Edge shadows appear only on the side that has more content to scroll to.
-const SCROLL_SHADOW_STYLE = {
-  background:
-    'linear-gradient(to right, var(--color-bg-2, #111) 30%, transparent) left center / 24px 100% no-repeat local, ' +
-    'linear-gradient(to left, var(--color-bg-2, #111) 30%, transparent) right center / 24px 100% no-repeat local, ' +
-    'radial-gradient(farthest-side at 0 50%, rgba(0,0,0,0.35), transparent) left center / 10px 100% no-repeat scroll, ' +
-    'radial-gradient(farthest-side at 100% 50%, rgba(0,0,0,0.35), transparent) right center / 10px 100% no-repeat scroll',
-}
-
 export default function ReportsPage() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
+  const stacked = useMediaQuery('(max-width: 639px)')
 
   const [params, setParams] = useState({ page: 1, pageSize: 10 })
   const [reloadToken, setReloadToken] = useState(0)
@@ -79,7 +73,7 @@ export default function ReportsPage() {
 
   const handleDownload = async (report) => {
     try {
-      await apiDownload(`/api/download-report/${report.report_id}`, `report-${shortId(report.report_id)}.pdf`)
+      await apiDownload(`/api/download-report/${report.report_id}`, `autosmokeguard-report-${shortId(report.report_id)}.pdf`)
     } catch {
       dispatch(pushToast({ message: 'Failed to download report.', variant: 'error' }))
     }
@@ -105,24 +99,51 @@ export default function ReportsPage() {
       ) : count === 0 ? (
         <EmptyState
           title="No reports yet"
-          description="Reports are generated from completed analyses. Run an analysis and generate a PDF to see it here."
+          description="A report is created automatically when an analysis finishes, unless you turn that off in Settings. Upload media to run an analysis."
           action={<button type="button" className="btn btn-pri" onClick={() => navigate('/upload')}>Upload media</button>}
         />
       ) : (
         <div className="card overflow-hidden">
-          <div
-            className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text-3"
-            style={SCROLL_SHADOW_STYLE}
-            role="region"
-            aria-label="Reports table"
-            tabIndex={0}
-          >
+          {stacked ? (
+            <ul className="flex flex-col gap-3 p-3" aria-label="Reports">
+              {items.map((report) => (
+                <li key={report.report_id} className="rounded-[11px] border border-line-2 bg-bg-2 p-3.5 flex flex-col gap-3">
+                  <div className="min-w-0">
+                    {report.analysis_id ? (
+                      <Link
+                        to={`/analysis/${report.analysis_id}`}
+                        className="block text-[13px] font-[550] truncate hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-3 rounded-[3px]"
+                      >
+                        {report.analysis?.media?.filename || 'Unknown source'}
+                      </Link>
+                    ) : (
+                      <div className="text-[13px] font-[550] truncate">{report.analysis?.media?.filename || 'Unknown source'}</div>
+                    )}
+                    <div className="text-[11.5px] text-text-2">{fmtDate(report.generated_at)}</div>
+                    <div className="mono text-[11px] text-muted">#{shortId(report.report_id)}</div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SeverityBadge severity={report.analysis?.overall_severity} />
+                    <span className="text-[12px] text-text-2 mono">
+                      {report.page_count ?? '—'} pages, {fmtBytes(report.file_size_bytes)}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" className="btn btn-pri h-11 flex-1 justify-center" onClick={() => handleDownload(report)}>Download</button>
+                    {report.analysis_id && (
+                      <Link className="btn btn-ghost h-11 flex-1 justify-center" to={`/analysis/${report.analysis_id}`}>View analysis</Link>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+          <TableScroll label="Reports table">
             <table>
               <tbody>
                 <tr>
                   <th>Report</th>
-                  <th>Source</th>
-                  <th>Generated</th>
+                  <th className="whitespace-nowrap">Generated</th>
                   <th>Pages</th>
                   <th>Size</th>
                   <th>Severity</th>
@@ -130,21 +151,23 @@ export default function ReportsPage() {
                 </tr>
                 {items.map((report) => (
                   <tr key={report.report_id}>
-                    <td className="mono">#{shortId(report.report_id)}</td>
-                    <td className="truncate max-w-[220px]">
-                      {report.analysis?.media?.filename || '—'}
+                    <td>
+                      <div className="text-[13px] font-[550] truncate max-w-[240px]" title={report.analysis?.media?.filename}>
+                        {report.analysis?.media?.filename || 'Unknown source'}
+                      </div>
+                      <div className="mono text-[11px] text-muted">#{shortId(report.report_id)}</div>
                     </td>
-                    <td className="text-text-2">{fmtDate(report.generated_at)}</td>
+                    <td className="text-text-2 whitespace-nowrap">{fmtDate(report.generated_at)}</td>
                     <td className="mono">{report.page_count ?? '—'}</td>
                     <td className="mono">{fmtBytes(report.file_size_bytes)}</td>
                     <td>
                       <SeverityBadge severity={report.analysis?.overall_severity} />
                     </td>
                     <td>
-                      <div className="flex items-center gap-3">
-                        <button type="button" className="link" onClick={() => handleDownload(report)}>Download</button>
+                      <div className="flex items-center gap-3 whitespace-nowrap">
+                        <button type="button" className="link inline-flex items-center min-h-11 sm:min-h-0" onClick={() => handleDownload(report)}>Download</button>
                         {report.analysis_id && (
-                          <Link className="link" to={`/analysis/${report.analysis_id}`}>View analysis</Link>
+                          <Link className="link inline-flex items-center min-h-11 sm:min-h-0" to={`/analysis/${report.analysis_id}`}>View analysis</Link>
                         )}
                       </div>
                     </td>
@@ -152,7 +175,8 @@ export default function ReportsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
+          )}
 
           <Pagination
             page={page}

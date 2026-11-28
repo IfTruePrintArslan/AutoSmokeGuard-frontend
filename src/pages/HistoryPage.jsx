@@ -12,6 +12,8 @@ import Skeleton from '../components/ui/Skeleton'
 import EmptyState from '../components/ui/EmptyState'
 import ErrorState from '../components/ui/ErrorState'
 import Pagination from '../components/ui/Pagination'
+import TableScroll from '../components/ui/TableScroll'
+import useMediaQuery from '../hooks/useMediaQuery'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import SeverityBadge from '../components/ui/SeverityBadge'
 import StatusBadge from '../components/ui/StatusBadge'
@@ -119,18 +121,10 @@ function fmtDate(iso) {
   }
 }
 
-// Edge shadows appear only on the side that has more content to scroll to.
-const SCROLL_SHADOW_STYLE = {
-  background:
-    'linear-gradient(to right, var(--color-bg-2, #111) 30%, transparent) left center / 24px 100% no-repeat local, ' +
-    'linear-gradient(to left, var(--color-bg-2, #111) 30%, transparent) right center / 24px 100% no-repeat local, ' +
-    'radial-gradient(farthest-side at 0 50%, rgba(0,0,0,0.35), transparent) left center / 10px 100% no-repeat scroll, ' +
-    'radial-gradient(farthest-side at 100% 50%, rgba(0,0,0,0.35), transparent) right center / 10px 100% no-repeat scroll',
-}
-
 export default function HistoryPage() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
+  const stacked = useMediaQuery('(max-width: 639px)')
   const [searchParams, setSearchParams] = useSearchParams()
   const { items, count, page, pages, pageSize, filters, status, error, errorStatus, fieldErrors, clampedKey } = useSelector((s) => s.history)
 
@@ -201,6 +195,7 @@ export default function HistoryPage() {
   }
 
   const hasActiveFilters = FILTER_KEYS.some((k) => k !== 'ordering' && filters[k])
+  const showFilters = hasActiveFilters || status !== 'fulfilled' || count > 0 || items.length > 0
 
   const handleDelete = async () => {
     if (!deleteTarget) return
@@ -214,6 +209,14 @@ export default function HistoryPage() {
     } else {
       dispatch(pushToast({ message: result.payload?.detail || 'Failed to delete analysis.', variant: 'error' }))
     }
+  }
+
+  // Whole-row click opens the analysis; inner links and buttons keep their own
+  // behaviour. Keyboard users get the real link in the Source cell.
+  const handleRowClick = (e, row) => {
+    if (e.defaultPrevented) return
+    if (e.target.closest('a, button, input, [role="button"]')) return
+    navigate(`/analysis/${row.analysis_id}`)
   }
 
   const handleDownload = async (row) => {
@@ -234,9 +237,11 @@ export default function HistoryPage() {
         </div>
       </div>
 
-      {/* Filter bar */}
-      <div className="card p-[14px] mb-4 flex flex-wrap items-end gap-3">
-        <div className="min-w-[150px]">
+      {/* Filter bar. Hidden when nothing exists yet: there is nothing to filter. */}
+      {showFilters && (
+      <>
+      <div className="card p-[14px] mb-4 grid grid-cols-2 md:grid-cols-4 items-start gap-3">
+        <div className="min-w-0 col-span-2">
           <label className="block text-[11px] font-semibold text-muted mb-1.5" htmlFor="history-search">Search</label>
           <input
             id="history-search"
@@ -244,11 +249,11 @@ export default function HistoryPage() {
             placeholder="Filename…"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="h-9 w-full rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3"
+            className="h-10 w-full rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3 focus-visible:ring-2 focus-visible:ring-white/10"
           />
         </div>
 
-        <div className="min-w-[150px]">
+        <div className="min-w-0">
           <label className="block text-[11px] font-semibold text-muted mb-1.5">Severity</label>
           <Select value={filters.severity || 'all'} onValueChange={handleSelectFilter('severity')}>
             <SelectTrigger aria-label="Filter by severity"><SelectValue /></SelectTrigger>
@@ -258,7 +263,7 @@ export default function HistoryPage() {
           </Select>
         </div>
 
-        <div className="min-w-[150px]">
+        <div className="min-w-0">
           <label className="block text-[11px] font-semibold text-muted mb-1.5">Vehicle type</label>
           <Select value={filters.vehicle_type || 'all'} onValueChange={handleSelectFilter('vehicle_type')}>
             <SelectTrigger aria-label="Filter by vehicle type"><SelectValue /></SelectTrigger>
@@ -268,7 +273,7 @@ export default function HistoryPage() {
           </Select>
         </div>
 
-        <div className="min-w-[150px]">
+        <div className="min-w-0">
           <label className="block text-[11px] font-semibold text-muted mb-1.5">Status</label>
           <Select value={filters.status || 'all'} onValueChange={handleSelectFilter('status')}>
             <SelectTrigger aria-label="Filter by status"><SelectValue /></SelectTrigger>
@@ -278,7 +283,7 @@ export default function HistoryPage() {
           </Select>
         </div>
 
-        <div className="min-w-[150px]">
+        <div className="min-w-0">
           <label className="block text-[11px] font-semibold text-muted mb-1.5">Order by</label>
           <Select value={filters.ordering} onValueChange={handleSelectFilter('ordering')}>
             <SelectTrigger aria-label="Order results"><SelectValue /></SelectTrigger>
@@ -288,7 +293,7 @@ export default function HistoryPage() {
           </Select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label className="block text-[11px] font-semibold text-muted mb-1.5" htmlFor="history-date-from">From</label>
           <input
             id="history-date-from"
@@ -299,10 +304,10 @@ export default function HistoryPage() {
             aria-describedby={(dateRangeInvalid || fieldErrors) ? 'history-filter-error' : undefined}
             value={filters.date_from}
             onChange={(e) => dispatch(setFilter({ key: 'date_from', value: e.target.value }))}
-            className="h-9 rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3"
+            className="h-10 w-full min-w-0 rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none [color-scheme:dark] focus-visible:border-text-3 focus-visible:ring-2 focus-visible:ring-white/10"
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <label className="block text-[11px] font-semibold text-muted mb-1.5" htmlFor="history-date-to">To</label>
           <input
             id="history-date-to"
@@ -313,16 +318,20 @@ export default function HistoryPage() {
             aria-describedby={(dateRangeInvalid || fieldErrors) ? 'history-filter-error' : undefined}
             value={filters.date_to}
             onChange={(e) => dispatch(setFilter({ key: 'date_to', value: e.target.value }))}
-            className="h-9 rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3"
+            className="h-10 w-full min-w-0 rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none [color-scheme:dark] focus-visible:border-text-3 focus-visible:ring-2 focus-visible:ring-white/10"
           />
         </div>
 
-        {hasActiveFilters && (
-          <button type="button" className="btn btn-ghost h-9" onClick={handleResetFilters}>
-            Clear filters
-          </button>
+        {hasActiveFilters && count > 0 && (
+          <div className="col-span-2 md:col-span-4 flex justify-end">
+            <button type="button" className="btn btn-ghost h-11 sm:h-9" onClick={handleResetFilters}>
+              Clear filters
+            </button>
+          </div>
         )}
       </div>
+      </>
+      )}
 
       {/* Results */}
       {dateRangeInvalid ? (
@@ -354,31 +363,79 @@ export default function HistoryPage() {
       ) : count === 0 ? (
         hasActiveFilters ? (
           <EmptyState
-            title="No analyses match your filters"
-            description="Try adjusting or clearing the filters above."
+            title="No analyses match these filters"
+            description="Try different filters, or clear them to see every analysis."
             action={<button type="button" className="btn btn-ghost" onClick={handleResetFilters}>Clear filters</button>}
           />
         ) : (
           <EmptyState
-            title="No analyses yet — upload media to get started"
+            title="No analyses yet"
             description="Upload traffic footage or stills to run your first smoke detection analysis."
             action={<button type="button" className="btn btn-pri" onClick={() => navigate('/upload')}>Upload media</button>}
           />
         )
       ) : (
         <div className="card overflow-hidden">
-          <div
-            className="relative overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text-3"
-            style={SCROLL_SHADOW_STYLE}
-            role="region"
-            aria-label="Analysis history table"
-            tabIndex={0}
-          >
+          {stacked ? (
+            <ul className="flex flex-col gap-3 p-3" aria-label="Analysis history">
+              {items.map((row) => (
+                <li
+                  key={row.analysis_id}
+                  data-clickable
+                  className="rounded-[11px] border border-line-2 bg-bg-2 p-3.5 flex flex-col gap-3 cursor-pointer"
+                  onClick={(e) => handleRowClick(e, row)}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {row.preview_url ? (
+                      <img src={mediaUrl(row.preview_url)} alt="" className="thumb object-cover shrink-0" />
+                    ) : (
+                      <div className="thumb shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <Link
+                        to={`/analysis/${row.analysis_id}`}
+                        className="block text-[13px] font-[550] truncate hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-3 rounded-[3px]"
+                      >
+                        {row.media?.filename || 'Untitled'}
+                      </Link>
+                      <div className="text-[11.5px] text-text-2">{fmtDate(row.created_at)}</div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={row.status} />
+                    {isFinished(row) && <SeverityBadge severity={row.overall_severity} />}
+                  </div>
+                  {isFinished(row) && (
+                    <dl className="grid grid-cols-3 gap-2 text-[12px]">
+                      <div><dt className="text-muted text-[11px]">{VEHICLE_DETECTIONS_LABEL}</dt><dd className="mono">{row.total_vehicles ?? '—'}</dd></div>
+                      <div><dt className="text-muted text-[11px]">Smoke</dt><dd className="mono">{row.total_smoke ?? '—'}</dd></div>
+                      <div><dt className="text-muted text-[11px]">Confidence</dt><dd className="mono">{fmtFixed(row.avg_confidence)}</dd></div>
+                    </dl>
+                  )}
+                  <div className="flex gap-2">
+                    <Link className="btn btn-ghost h-11 flex-1 justify-center" to={`/analysis/${row.analysis_id}`}>View</Link>
+                    {row.report && (
+                      <button type="button" className="btn btn-ghost h-11 flex-1 justify-center" onClick={() => handleDownload(row)}>PDF</button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost h-11 flex-1 justify-center"
+                      style={{ color: 'var(--color-high)' }}
+                      onClick={() => setDeleteTarget(row)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+          <TableScroll label="Analysis history table">
             <table>
               <tbody>
                 <tr>
                   <th>Source</th>
-                  <th>Date</th>
+                  <th className="whitespace-nowrap">Date</th>
                   <th>
                     <span className="inline-flex items-center gap-1.5">
                       {VEHICLE_DETECTIONS_LABEL}
@@ -394,7 +451,12 @@ export default function HistoryPage() {
                   <th><span className="sr-only">Actions</span></th>
                 </tr>
                 {items.map((row) => (
-                  <tr key={row.analysis_id}>
+                  <tr
+                    key={row.analysis_id}
+                    data-clickable
+                    className="cursor-pointer"
+                    onClick={(e) => handleRowClick(e, row)}
+                  >
                     <td>
                       <div className="flex items-center gap-3">
                         {row.preview_url ? (
@@ -403,25 +465,31 @@ export default function HistoryPage() {
                           <div className="thumb" />
                         )}
                         <div className="min-w-0">
-                          <div className="text-[13px] font-[550] truncate max-w-[220px]">{row.media?.filename}</div>
+                          <Link
+                            to={`/analysis/${row.analysis_id}`}
+                            title={row.media?.filename}
+                            className="block text-[13px] font-[550] truncate max-w-[220px] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-3 rounded-[3px]"
+                          >
+                            {row.media?.filename || 'Untitled'}
+                          </Link>
                         </div>
                       </div>
                     </td>
-                    <td className="text-text-2">{fmtDate(row.created_at)}</td>
+                    <td className="text-text-2 whitespace-nowrap">{fmtDate(row.created_at)}</td>
                     <td className="mono">{isFinished(row) ? (row.total_vehicles ?? '—') : '—'}</td>
                     <td className="mono">{isFinished(row) ? (row.total_smoke ?? '—') : '—'}</td>
                     <td className="mono">{isFinished(row) ? fmtFixed(row.avg_confidence) : '—'}</td>
                     <td><StatusBadge status={row.status} /></td>
                     <td>{isFinished(row) ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                     <td>
-                      <div className="flex items-center gap-3">
-                        <Link className="link" to={`/analysis/${row.analysis_id}`}>View</Link>
+                      <div className="flex items-center gap-3 whitespace-nowrap">
+                        <Link className="link inline-flex items-center min-h-11 sm:min-h-0" to={`/analysis/${row.analysis_id}`}>View</Link>
                         {row.report && (
-                          <button type="button" className="link" onClick={() => handleDownload(row)}>PDF</button>
+                          <button type="button" className="link inline-flex items-center min-h-11 sm:min-h-0" onClick={() => handleDownload(row)}>PDF</button>
                         )}
                         <button
                           type="button"
-                          className="link text-high"
+                          className="link text-high inline-flex items-center min-h-11 sm:min-h-0"
                           style={{ color: 'var(--color-high)' }}
                           onClick={() => setDeleteTarget(row)}
                         >
@@ -433,7 +501,8 @@ export default function HistoryPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
+          )}
 
           <Pagination
             page={page}
