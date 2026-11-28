@@ -94,7 +94,7 @@ export default function SeverityDistribution({
               <div style={{ fontSize: '26px', fontWeight: 650, color: '#ededed', fontFamily: 'var(--font)', letterSpacing: '-.03em' }}>
                 {total}
               </div>
-              <div style={{ fontSize: '11px', color: '#6f6f6f', fontFamily: 'var(--font)' }}>{unitLabel}</div>
+              <div style={{ fontSize: '11px', color: 'var(--color-muted)', fontFamily: 'var(--font)' }}>{unitLabel}</div>
             </div>
           </div>
 
@@ -107,7 +107,7 @@ export default function SeverityDistribution({
                 />
                 <span style={{ fontSize: 11, color: '#9a9a9a', whiteSpace: 'nowrap' }}>{entry.label}</span>
                 <b style={{ fontSize: 12, fontWeight: 600, color: '#ededed', whiteSpace: 'nowrap' }}>{entry.value}</b>
-                <span style={{ fontSize: 11, color: '#6f6f6f', whiteSpace: 'nowrap' }}>· {entry.pct}%</span>
+                <span style={{ fontSize: 11, color: 'var(--color-muted)', whiteSpace: 'nowrap' }}>· {entry.pct}%</span>
               </div>
             ))}
           </div>
