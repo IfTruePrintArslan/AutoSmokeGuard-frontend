@@ -5,7 +5,7 @@ import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import { MemoryRouter } from 'react-router-dom'
 import HistoryPage from '../HistoryPage'
-import historyReducer, { setPage } from '../../features/history/historySlice'
+import historyReducer, { setPage, setFilter } from '../../features/history/historySlice'
 import * as api from '../../lib/api'
 
 vi.mock('../../lib/api', async () => {
@@ -155,5 +155,89 @@ describe('HistoryPage', () => {
     // ...and the red ErrorState never flashes for what is a clamp, not a
     // real failure.
     expect(screen.queryByText(/failed to load history/i)).not.toBeInTheDocument()
+  })
+
+  it('keeps the page number when the URL has both page and page_size (B-L4-1)', async () => {
+    api.apiGet.mockResolvedValue({ count: 40, page: 2, pages: 4, page_size: 10, results: [paginatedRow] })
+
+    const { store } = renderHistoryPage('/history?page=2&page_size=10')
+
+    await screen.findByText('clip.mp4')
+    expect(store.getState().history.page).toBe(2)
+    // One request, already hydrated — never one made with default state.
+    expect(api.apiGet).toHaveBeenCalledTimes(1)
+    expect(api.apiGet.mock.calls[0][0]).toContain('page=2')
+  })
+
+  it('shows the API validation message and hides stale rows on a 400 (B-L4-3)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [paginatedRow] })
+    const { store } = renderHistoryPage()
+    await screen.findByText('clip.mp4')
+
+    api.apiGet.mockRejectedValueOnce(
+      new api.ApiError({
+        status: 400,
+        detail: 'Validation failed.',
+        errors: { severity: ['Select a valid choice. foo is not one of the available choices.'] },
+      })
+    )
+    store.dispatch(setFilter({ key: 'severity', value: 'foo' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Validation failed.')
+    expect(alert).toHaveTextContent(/Severity: Select a valid choice/)
+    expect(screen.queryByText('clip.mp4')).not.toBeInTheDocument()
+  })
+
+  it('shows a retryable error and hides stale rows on a 500 (B-L4-3)', async () => {
+    api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [paginatedRow] })
+    const { store } = renderHistoryPage()
+    await screen.findByText('clip.mp4')
+
+    api.apiGet.mockRejectedValueOnce(new api.ApiError({ status: 500, detail: 'Server exploded.' }))
+    store.dispatch(setFilter({ key: 'severity', value: 'high' }))
+
+    expect(await screen.findByText('Server exploded.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+    expect(screen.queryByText('clip.mp4')).not.toBeInTheDocument()
+  })
+
+  it('shows a validation message and sends no request when From is after To (B-L4-10)', async () => {
+    api.apiGet.mockResolvedValue({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
+    renderHistoryPage('/history?date_from=2026-05-02&date_to=2026-05-01')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/"From" date must be on or before/i)
+    expect(api.apiGet).not.toHaveBeenCalled()
+  })
+
+  it('shows status and dashes for unfinished runs, "None" for clean done runs (B-L4-9, B-L4-11)', async () => {
+    api.apiGet.mockResolvedValueOnce({
+      count: 3, page: 1, pages: 1, page_size: 10,
+      results: [
+        { ...paginatedRow, analysis_id: 'f1', status: 'failed', total_vehicles: 0, total_smoke: 0, avg_confidence: 0, overall_severity: null, media: { ...paginatedRow.media, filename: 'bad.mp4' } },
+        { ...paginatedRow, analysis_id: 'r1', status: 'running', overall_severity: null, media: { ...paginatedRow.media, filename: 'live.mp4' } },
+        { ...paginatedRow, analysis_id: 'c1', status: 'done', total_smoke: 0, overall_severity: 'none', media: { ...paginatedRow.media, filename: 'clean.mp4' } },
+      ],
+    })
+    renderHistoryPage()
+    await screen.findByText('bad.mp4')
+
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
+    expect(screen.getByText('Failed')).toBeInTheDocument()
+    expect(screen.getByText('Running')).toBeInTheDocument()
+    expect(screen.getByText('Done')).toBeInTheDocument()
+    expect(screen.getByText('None')).toBeInTheDocument()
+    const failedRow = screen.getByText('bad.mp4').closest('tr')
+    expect(failedRow).not.toHaveTextContent('0.00')
+    expect(failedRow).not.toHaveTextContent('Unknown')
+  })
+
+  it('sends severity=none from the URL and offers a None (no smoke) option', async () => {
+    api.apiGet.mockResolvedValue({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
+    renderHistoryPage('/history?severity=none')
+
+    await waitFor(() => expect(api.apiGet).toHaveBeenCalled())
+    expect(api.apiGet.mock.calls[0][0]).toContain('severity=none')
+    expect(screen.getByRole('combobox', { name: /filter by severity/i })).toHaveTextContent('None (no smoke)')
   })
 })
