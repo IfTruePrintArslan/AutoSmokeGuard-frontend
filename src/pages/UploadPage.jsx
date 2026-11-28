@@ -12,7 +12,7 @@ import { Slider } from '../components/ui/slider'
 import { Switch } from '../components/ui/switch'
 import Spinner from '../components/ui/Spinner'
 import UploadQueue from '../components/UploadQueue'
-import { setSetting, startAnalysis } from '../features/analysis/analysisSlice'
+import { setSetting, resetSettings, resolveDisplaySettings, startAnalysis } from '../features/analysis/analysisSlice'
 import { addFiles as addFilesAction, uploadFile } from '../features/upload/uploadSlice'
 import { fetchSettings } from '../features/settings/settingsSlice'
 import { pushToast } from '../features/ui/uiSlice'
@@ -78,7 +78,14 @@ export default function UploadPage() {
   const liveSettings = useSelector((s) => s.settings.data)
   const liveSettingsStatus = useSelector((s) => s.settings.status)
   const liveSettingsError = useSelector((s) => s.settings.error)
-  const { frameSampling, sensitivity, autoPdf } = settings
+  const display = resolveDisplaySettings(settings, liveSettings)
+  const { frameSampling, sensitivity, autoPdf } = display
+  const isCustom =
+    settings.sensitivity != null || settings.frameSampling != null || settings.autoPdf != null
+  // Store an override only when it differs from the system default; setting a
+  // control back to the default returns it to "follow the system" (null).
+  const setOverride = (key, value) =>
+    dispatch(setSetting({ key, value: value === display.defaults[key] ? null : value }))
 
   const inputRef = useRef(null)
 
@@ -361,6 +368,14 @@ export default function UploadPage() {
         <div className="card">
           <div className="card-head">
             <h3>Analysis settings</h3>
+            <div className="flex items-center gap-2 text-[11px] text-muted">
+              <span data-testid="settings-mode">{isCustom ? 'Custom' : 'Using system defaults'}</span>
+              {isCustom && (
+                <button type="button" className="link" onClick={() => dispatch(resetSettings())}>
+                  Reset to defaults
+                </button>
+              )}
+            </div>
           </div>
           <div className="pt-1.5 pb-[18px] px-[18px]">
             {/* Only one detection model actually runs server-side — a
@@ -381,7 +396,7 @@ export default function UploadPage() {
             <div className="pt-1.5 px-0.5">
               <Slider
                 value={[sensitivity]}
-                onValueChange={(v) => dispatch(setSetting({ key: 'sensitivity', value: v[0] }))}
+                onValueChange={(v) => setOverride('sensitivity', v[0])}
                 min={0}
                 max={100}
                 step={1}
@@ -399,7 +414,7 @@ export default function UploadPage() {
             </div>
 
             <label className="block text-[12.5px] font-[560] text-[#d4d4d4] mt-4 mb-2">Frame sampling</label>
-            <Select value={frameSampling} onValueChange={(v) => dispatch(setSetting({ key: 'frameSampling', value: v }))}>
+            <Select value={frameSampling} onValueChange={(v) => setOverride('frameSampling', v)}>
               <SelectTrigger aria-label="Frame sampling">
                 <SelectValue placeholder="Select sampling" />
               </SelectTrigger>
@@ -407,6 +422,11 @@ export default function UploadPage() {
                 <SelectItem value="every1">Every frame</SelectItem>
                 <SelectItem value="every5">Every 5th frame</SelectItem>
                 <SelectItem value="every10">Every 10th frame</SelectItem>
+                {![1, 5, 10].some((n) => frameSampling === `every${n}`) && (
+                  <SelectItem value={frameSampling}>
+                    Every {frameSampling.replace('every', '')}th frame
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
 
@@ -421,7 +441,7 @@ export default function UploadPage() {
                   <b className="text-[12.5px] font-[550] block">Auto-generate PDF report</b>
                   <span className="text-[11px] text-muted">Create report when analysis completes</span>
                 </div>
-                <Switch checked={autoPdf} onCheckedChange={(v) => dispatch(setSetting({ key: 'autoPdf', value: v }))} aria-label="Auto-generate PDF report" />
+                <Switch checked={autoPdf} onCheckedChange={(v) => setOverride('autoPdf', v)} aria-label="Auto-generate PDF report" />
               </div>
             </div>
 
