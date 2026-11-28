@@ -24,6 +24,11 @@ import { pushToast } from '../features/ui/uiSlice'
 import { useModalFocusTrap } from '../hooks/useModalFocusTrap'
 import SeverityDistribution from '../components/SeverityDistribution'
 import SeverityBadge from '../components/ui/SeverityBadge'
+import Pagination from '../components/ui/Pagination'
+import StatusBadge from '../components/ui/StatusBadge'
+import PipelineSteps from '../components/analysis/PipelineSteps'
+import MediaPreview from '../components/analysis/MediaPreview'
+import { isFinished, stageLabel, pipelineStepIndex, describeFailure, LOAD_ERROR_MESSAGE } from '../lib/analysisStatus'
 import Spinner from '../components/ui/Spinner'
 import Skeleton from '../components/ui/Skeleton'
 import EmptyState from '../components/ui/EmptyState'
@@ -51,6 +56,11 @@ function fmtSampleRate(rate) {
   if (rate === null || rate === undefined) return null
   if (rate <= 1) return 'every frame'
   return `every ${rate}${ordinalSuffix(rate)} frame`
+}
+
+function pluralFrames(n) {
+  if (n === null || n === undefined) return '— frames processed'
+  return `${n} ${n === 1 ? 'frame' : 'frames'} processed`
 }
 
 function fmtSeconds(sec) {
@@ -160,7 +170,7 @@ const INDEX_REFRESH_MS = 5000
 function AnalysisIndexView() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
-  const { items, status, error } = useSelector((s) => s.history)
+  const { items, status } = useSelector((s) => s.history)
   // Every active job gets its OWN poller (below) — without this, jobs
   // started/observed elsewhere in the SPA session sit in `polling` with no
   // live view ever refreshing their status, so a completed job's badge/entry
@@ -222,7 +232,7 @@ function AnalysisIndexView() {
           ))}
         </div>
       ) : status === 'rejected' && !items.length ? (
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState message="We couldn't load your analyses. Check your connection and try again." onRetry={load} />
       ) : !items.length && !inFlight.length ? (
         <EmptyState
           title="No analyses yet"
@@ -256,13 +266,12 @@ function AnalysisIndexView() {
                       <div className="text-[13px] font-[550] truncate" title={job.filename}>{job.filename}</div>
                     )}
                     <div className="flex justify-between text-[13px]">
-                      <b className="font-[550]">{job.stage || 'Processing'}</b>
+                      <b className="font-[550]">{stageLabel(job.stage)}</b>
                       <span className="mono text-accent font-semibold text-[12px]">{job.progress ?? 0}%</span>
                     </div>
                     <div className="h-1.5 rounded-[99px] bg-[rgba(148,163,184,0.12)] mt-2 mb-1.5 overflow-hidden">
                       <i className="block h-full rounded-[99px] bg-[#e5e5e5]" style={{ width: `${job.progress ?? 0}%` }} />
                     </div>
-                    <div className="text-[11.5px] text-muted">Status: {job.status}</div>
                   </button>
                 ))}
               </div>
@@ -288,22 +297,26 @@ function AnalysisIndexView() {
                         </span>
                       </th>
                       <th>Confidence</th>
-                      <th>Severity</th>
                       <th>Status</th>
+                      <th>Severity</th>
                       <th><span className="sr-only">Actions</span></th>
                     </tr>
                     {items.map((row) => (
                       <tr key={row.analysis_id}>
                         <td>
                           <div className="flex items-center gap-3">
-                            <div className="thumb" />
-                            <div className="text-[13px] font-[550] truncate max-w-[220px]">{row.media?.filename}</div>
+                            {row.preview_url ? (
+                              <img src={mediaUrl(row.preview_url)} alt="" className="thumb object-cover" />
+                            ) : (
+                              <div className="thumb" />
+                            )}
+                            <div className="text-[13px] font-[550] truncate max-w-[220px]" title={row.media?.filename}>{row.media?.filename}</div>
                           </div>
                         </td>
-                        <td className="mono">{row.total_vehicles ?? '—'}</td>
-                        <td className="mono">{fmtFixed(row.avg_confidence)}</td>
-                        <td>{row.overall_severity ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
-                        <td className="capitalize">{row.status}</td>
+                        <td className="mono">{isFinished(row) ? (row.total_vehicles ?? '—') : '—'}</td>
+                        <td className="mono">{isFinished(row) ? fmtFixed(row.avg_confidence) : '—'}</td>
+                        <td><StatusBadge status={row.status} /></td>
+                        <td>{isFinished(row) && row.overall_severity ? <SeverityBadge severity={row.overall_severity} /> : '—'}</td>
                         <td><Link className="link" to={`/analysis/${row.analysis_id}`}>View</Link></td>
                       </tr>
                     ))}
@@ -326,10 +339,12 @@ function AnalysisDetailView({ analysisId }) {
   const [lightboxIndex, setLightboxIndex] = useState(0)
   const [generating, setGenerating] = useState(false)
   const [rerunning, setRerunning] = useState(false)
+  const [tablePage, setTablePage] = useState(1)
+  const [tablePageSize, setTablePageSize] = useState(25)
+  const [severityFilter, setSeverityFilter] = useState('all')
 
   const detailById = useSelector((s) => s.analysis.detail.byId)
   const detailStatus = useSelector((s) => s.analysis.detail.status)
-  const detailError = useSelector((s) => s.analysis.detail.error)
   const detailNotFound = useSelector((s) => s.analysis.detail.notFound)
   const pollingMap = useSelector((s) => s.analysis.polling)
   const settings = useSelector((s) => s.analysis.settings)
@@ -553,7 +568,7 @@ function AnalysisDetailView({ analysisId }) {
   }
 
   if (!detail && detailStatus === 'rejected') {
-    return <ErrorState message={detailError} onRetry={() => dispatch(fetchAnalysis(analysisId))} />
+    return <ErrorState message={LOAD_ERROR_MESSAGE} onRetry={() => dispatch(fetchAnalysis(analysisId))} />
   }
 
   if (!detail) {
@@ -562,16 +577,17 @@ function AnalysisDetailView({ analysisId }) {
 
   const live = job ?? liveSnapshot
   const progress = live?.progress ?? detail.progress ?? 0
-  const stage = live?.stage || 'Processing'
+  const stage = stageLabel(live?.stage)
+  const stepIndex = pipelineStepIndex(liveStatus, live?.stage)
 
   /* ── Running / queued ── */
   if (isRunning) {
     return (
       <div className="flex flex-col gap-4">
         <div className="card p-6 flex flex-col items-center text-center">
-          <div className="thumb mb-4" style={{ width: 72, height: 48 }} />
-          <h2 className="text-[15px] font-semibold">{detail.media?.filename}</h2>
-          <p className="text-[12.5px] text-text-2 mt-1">{stage}…</p>
+          <div className="mb-4 w-full flex justify-center"><MediaPreview media={detail.media} /></div>
+          <h2 className="text-[15px] font-semibold max-w-full truncate" title={detail.media?.filename}>{detail.media?.filename}</h2>
+          <p className="text-[12.5px] text-text-2 mt-1">{liveStatus === 'queued' || liveStatus === 'pending' ? 'Waiting for a worker…' : `${stage}…`}</p>
 
           {connectionLost && (
             <div
@@ -609,6 +625,10 @@ function AnalysisDetailView({ analysisId }) {
             </div>
           </div>
 
+          <div className="mt-6 w-full flex justify-center">
+            <PipelineSteps current={stepIndex} />
+          </div>
+
           <p className="text-[11.5px] text-muted mt-6 max-w-[340px]">
             This runs in the background — you can leave this page and come back later, the analysis keeps processing.
           </p>
@@ -619,6 +639,7 @@ function AnalysisDetailView({ analysisId }) {
 
   /* ── Failed ── */
   if (liveStatus === 'failed') {
+    const failure = describeFailure(job?.error_message || detail.error_message)
     return (
       <div className="card p-6 flex flex-col items-center text-center">
         <div className="w-11 h-11 rounded-full bg-high-bg text-high flex items-center justify-center mb-4">
@@ -628,14 +649,20 @@ function AnalysisDetailView({ analysisId }) {
             <line x1="12" y1="16" x2="12.01" y2="16" />
           </svg>
         </div>
-        <h2 className="text-[15px] font-semibold">Analysis failed</h2>
+        <h2 className="text-[15px] font-semibold">{failure.summary}</h2>
         <p className="text-[12.5px] text-text mt-1.5 max-w-full truncate" title={detail.media?.filename}>
           {detail.media?.filename || 'Unknown file'}
           <span className="text-text-2"> · {fmtDate(job?.end_time || detail.end_time || detail.created_at)}</span>
         </p>
-        <p className="text-[12.5px] text-text-2 mt-1.5 max-w-[420px]">
-          {job?.error_message || detail.error_message || 'An unexpected error occurred while processing this media.'}
-        </p>
+        <p className="text-[12.5px] text-text-2 mt-1.5 max-w-[420px]">{failure.reason}</p>
+        {failure.technical && (
+          <details className="mt-3 max-w-[420px] w-full text-left">
+            <summary className="text-[12px] text-text-2 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fafafa] rounded">
+              Technical details
+            </summary>
+            <pre className="mt-2 p-3 rounded-[9px] bg-bg-2 border border-line-2 text-[11.5px] text-text-2 whitespace-pre-wrap break-words mono">{failure.technical}</pre>
+          </details>
+        )}
         <button type="button" className="btn btn-pri mt-5" disabled={rerunning} onClick={handleRunAgain}>
           {rerunning && <Spinner size={14} />}
           {rerunning ? 'Starting…' : 'Run again'}
@@ -653,6 +680,14 @@ function AnalysisDetailView({ analysisId }) {
   // Stills have no timeline: a "0.0s" timestamp would be meaningless.
   const isImage = detail.media?.media_type === 'image'
   const sampleRateText = fmtSampleRate(detail.settings_snapshot?.frame_sample_rate)
+
+  const filteredVehicles = severityFilter === 'all'
+    ? vehicles
+    : vehicles.filter((v) => (v.smoke ? v.smoke.severity : 'none') === severityFilter)
+  const totalPages = Math.max(1, Math.ceil(filteredVehicles.length / tablePageSize))
+  const safePage = Math.min(tablePage, totalPages)
+  const pageStart = (safePage - 1) * tablePageSize
+  const pagedVehicles = filteredVehicles.slice(pageStart, pageStart + tablePageSize)
 
   return (
     <div className="flex flex-col gap-4">
@@ -704,7 +739,7 @@ function AnalysisDetailView({ analysisId }) {
       </div>
 
       {/* Stat row */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className={`grid grid-cols-2 sm:grid-cols-3 gap-4 ${isImage ? 'xl:grid-cols-4' : 'xl:grid-cols-6'}`}>
         <div className="card py-4 px-[18px]">
           <div className="flex items-center gap-1.5 text-[12px] text-text-2">
             <span>{VEHICLE_DETECTIONS_LABEL}</span>
@@ -714,21 +749,27 @@ function AnalysisDetailView({ analysisId }) {
           </div>
           <div className="mono text-[20px] font-[650] tracking-[-0.02em] mt-1.5">{finiteOr(detail.total_vehicles, 0)}</div>
           <div className="text-[10.5px] text-muted mt-1">
-            {finiteOr(detail.frames_processed, '—')} frames processed{sampleRateText ? ` · ${sampleRateText}` : ''}
+            {isImage
+              ? 'Still image'
+              : `${pluralFrames(finiteOr(detail.frames_processed, null))}${sampleRateText ? ` · ${sampleRateText}` : ''}`}
           </div>
         </div>
         {[
           ['Smoke regions', finiteOr(detail.total_smoke, smokeCount)],
           ['Avg. confidence', fmtFixed(detail.avg_confidence)],
-          ['Frames processed', finiteOr(detail.frames_processed, '—')],
-          ['Duration', fmtFixed(detail.duration_seconds, 1, 's')],
+          ...(isImage
+            ? []
+            : [
+                ['Frames processed', finiteOr(detail.frames_processed, '—')],
+                ['Processing time', fmtFixed(detail.duration_seconds, 1, 's')],
+              ]),
         ].map(([label, value]) => (
           <div key={label} className="card py-4 px-[18px]">
             <div className="text-[12px] text-text-2">{label}</div>
             <div className="mono text-[20px] font-[650] tracking-[-0.02em] mt-1.5">{value}</div>
           </div>
         ))}
-        <div className="card py-4 px-[18px] flex flex-col justify-between">
+        <div className="card py-4 px-[18px]">
           <div className="text-[12px] text-text-2">Overall severity</div>
           <div className="mt-1.5">
             <SeverityBadge severity={detail.overall_severity} />
@@ -736,12 +777,35 @@ function AnalysisDetailView({ analysisId }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-4 items-stretch">
+      <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-4 items-start">
         {/* Detections table */}
         <div className="card overflow-hidden">
           <div className="card-head">
             <h2 className="text-[13.5px] font-semibold">Detections</h2>
-            <span className="sub">{vehicles.length} {VEHICLE_DETECTIONS_LABEL.toLowerCase().replace(/s$/, vehicles.length === 1 ? '' : 's')}</span>
+            <div className="flex items-center gap-3 flex-wrap justify-end">
+              {vehicles.length > 0 && (
+                <>
+                  <label htmlFor="detections-severity-filter" className="sr-only">Filter detections by severity</label>
+                  <select
+                    id="detections-severity-filter"
+                    className="bg-bg-2 border border-line-2 rounded-[7px] text-[12px] text-text py-1 px-2 min-h-[32px] max-md:min-h-[44px] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#fafafa]"
+                    value={severityFilter}
+                    onChange={(e) => { setSeverityFilter(e.target.value); setTablePage(1) }}
+                  >
+                    <option value="all">All severities</option>
+                    <option value="high">High</option>
+                    <option value="moderate">Moderate</option>
+                    <option value="low">Low</option>
+                    <option value="none">No smoke</option>
+                  </select>
+                </>
+              )}
+              <span className="sub" aria-live="polite">
+                {filteredVehicles.length === 0
+                  ? `0 of ${vehicles.length}`
+                  : `Showing ${pageStart + 1}–${pageStart + pagedVehicles.length} of ${filteredVehicles.length}`}
+              </span>
+            </div>
           </div>
           <div className="overflow-x-auto scroll-x-affordance" tabIndex={0} role="region" aria-label="Detections table, scrollable">
             {vehicles.length === 0 ? (
@@ -757,8 +821,8 @@ function AnalysisDetailView({ analysisId }) {
                     <th>Severity</th>
                     <th>Intensity</th>
                   </tr>
-                  {vehicles.map((v, i) => (
-                    <tr key={v.vehicle_id ?? `${v.frame_number}-${i}`}>
+                  {pagedVehicles.map((v, i) => (
+                    <tr key={v.vehicle_id ?? `${v.frame_number}-${pageStart + i}`}>
                       <td className="capitalize">{v.vehicle_type}</td>
                       <td className="mono">{v.frame_number}</td>
                       {!isImage && (
@@ -773,8 +837,22 @@ function AnalysisDetailView({ analysisId }) {
               </table>
             )}
           </div>
+          {filteredVehicles.length > 0 && (
+            <Pagination
+              page={safePage}
+              pages={totalPages}
+              onPageChange={setTablePage}
+              pageSize={tablePageSize}
+              onPageSizeChange={(n) => { setTablePageSize(n); setTablePage(1) }}
+              pageSizeOptions={[25, 50, 100]}
+            />
+          )}
+          {filteredVehicles.length === 0 && vehicles.length > 0 && (
+            <p className="px-[18px] py-6 text-[12.5px] text-muted text-center">No detections match this filter.</p>
+          )}
         </div>
 
+        <div className={`xl:sticky xl:top-4 ${severityTotal > 0 ? 'h-[380px]' : 'h-[170px]'}`}>
         <SeverityDistribution
           data={severityData}
           total={severityTotal}
@@ -783,6 +861,7 @@ function AnalysisDetailView({ analysisId }) {
           unitLabel="smoke regions"
           emptyLabel={detail.status === 'done' ? 'No smoke detected' : 'No detections yet.'}
         />
+        </div>
       </div>
 
       {lightboxOpen && (
@@ -801,15 +880,22 @@ function AnalysisDetailView({ analysisId }) {
 /* ───────────────────────── Route entry point ───────────────────────── */
 export default function AnalysisPage() {
   const { analysisId } = useParams()
+  const detailStatus = useSelector((s) => (analysisId ? s.analysis.polling[analysisId]?.status || s.analysis.detail.byId[analysisId]?.status : null))
 
   if (!analysisId) return <AnalysisIndexView />
+
+  const subtitle = detailStatus === 'done'
+    ? 'Detection results for this analysis.'
+    : detailStatus === 'failed'
+      ? 'This analysis did not finish.'
+      : 'Live progress for this analysis.'
 
   return (
     <div className="flex flex-col">
       <div className="page-head flex-wrap gap-x-4 gap-y-2">
         <div className="min-w-0">
           <h1>Analysis</h1>
-          <p>Live progress and detection results.</p>
+          <p>{subtitle}</p>
         </div>
         <Link className="link whitespace-nowrap" to="/analysis">← All analyses</Link>
       </div>
