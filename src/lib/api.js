@@ -11,13 +11,16 @@ export const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 const EXPIRED_TOKEN_CODE = 'token_not_valid'
 
 export class ApiError extends Error {
-  constructor({ status = 0, code = null, detail = 'Request failed.', errors = null } = {}) {
+  constructor({ status = 0, code = null, detail = 'Request failed.', errors = null, body = null } = {}) {
     super(detail || 'Request failed.')
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.detail = detail || 'Request failed.'
     this.errors = errors || null
+    // Raw parsed error body, so callers can read extra fields such as the
+    // 409 analysis_in_progress analysis_id.
+    this.body = body
   }
 
   // Flattened { field: firstMessage } map, handy for binding directly to form state.
@@ -146,7 +149,7 @@ export async function request(path, options = {}) {
   if (!res.ok) {
     const data = await parseBody(res)
     const norm = normalizeErrorBody(data)
-    throw new ApiError({ status: res.status, code: norm.code, detail: norm.detail, errors: norm.errors })
+    throw new ApiError({ status: res.status, code: norm.code, detail: norm.detail, errors: norm.errors, body: data })
   }
 
   if (raw) return res

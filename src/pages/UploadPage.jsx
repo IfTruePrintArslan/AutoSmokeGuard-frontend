@@ -231,8 +231,13 @@ export default function UploadPage() {
       const results = await Promise.all(
         uploadedItems.map((item) => dispatch(startAnalysis({ media_id: item.media_id, settings })))
       )
+      // A 409 analysis_in_progress is not a failure: the media already has a
+      // run in flight, and the body names it. Treat it as started elsewhere.
       const succeeded = results.filter((r) => startAnalysis.fulfilled.match(r))
-      const failedCount = results.length - succeeded.length
+      const alreadyRunning = results.filter(
+        (r) => startAnalysis.rejected.match(r) && r.payload?.code === 'analysis_in_progress' && r.payload?.analysis_id
+      )
+      const failedCount = results.length - succeeded.length - alreadyRunning.length
       if (failedCount > 0) {
         dispatch(
           pushToast({
@@ -241,10 +246,23 @@ export default function UploadPage() {
           })
         )
       }
-      if (succeeded.length === 1) {
-        navigate(`/analysis/${succeeded[0].payload.analysis_id}`)
-      } else if (succeeded.length > 1) {
-        dispatch(pushToast({ message: `Started ${succeeded.length} analyses.`, variant: 'success' }))
+      const openIds = [
+        ...succeeded.map((r) => r.payload.analysis_id),
+        ...alreadyRunning.map((r) => r.payload.analysis_id),
+      ]
+      if (openIds.length === 1) {
+        if (alreadyRunning.length === 1 && succeeded.length === 0) {
+          dispatch(pushToast({ message: 'Already being analysed — opening the running analysis.', variant: 'info' }))
+        }
+        navigate(`/analysis/${openIds[0]}`)
+      } else if (openIds.length > 1) {
+        const newCount = succeeded.length
+        const message = !alreadyRunning.length
+          ? `Started ${newCount} analyses.`
+          : newCount === 0
+            ? `${alreadyRunning.length} analyses already being analysed.`
+            : `Started ${newCount} ${newCount === 1 ? 'analysis' : 'analyses'}; ${alreadyRunning.length} already being analysed.`
+        dispatch(pushToast({ message, variant: 'success' }))
         navigate('/analysis')
       }
     } finally {
