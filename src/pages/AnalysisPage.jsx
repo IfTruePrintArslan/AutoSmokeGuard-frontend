@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import usePolling from '../hooks/usePolling'
+import useRefetchOnMediaError from '../hooks/useRefetchOnMediaError'
 import { asArray, finiteOr, fmtFixed } from '../lib/safe'
 import {
   pollStatus,
@@ -85,7 +86,7 @@ function useElapsed(startedAt, active) {
 }
 
 /* ───────────────────────── Frame lightbox ───────────────────────── */
-function FrameLightbox({ frames, index, setIndex, onClose }) {
+function FrameLightbox({ frames, index, setIndex, onClose, onImageError }) {
   // Escape + focus-in/Tab-trap/focus-restore are handled by the shared hook;
   // only the arrow-key frame navigation is unique to this dialog.
   const dialogRef = useModalFocusTrap(true, onClose)
@@ -107,6 +108,7 @@ function FrameLightbox({ frames, index, setIndex, onClose }) {
       <div ref={dialogRef} tabIndex={-1} className="relative max-w-[min(90vw,900px)] max-h-[85vh] flex flex-col items-center gap-3">
         <img
           src={mediaUrl(frames[index])}
+          onError={() => onImageError?.(frames[index])}
           alt={`Annotated frame ${index + 1} of ${frames.length}`}
           className="max-h-[75vh] max-w-full rounded-[10px] border border-line-2 object-contain"
         />
@@ -385,6 +387,14 @@ function AnalysisDetailView({ analysisId }) {
       dispatch(fetchAnalysis(analysisId))
     }
   }, [dispatch, analysisId, job, isTerminal])
+
+  // Media URLs in `detail` are signed and expire; a page left open long
+  // enough ends up with <img>s the server refuses. Refetching the detail
+  // hands back freshly signed URLs (at most once per failed URL).
+  const refetchDetail = useCallback(() => {
+    dispatch(fetchAnalysis(analysisId))
+  }, [dispatch, analysisId])
+  const onMediaError = useRefetchOnMediaError(refetchDetail)
 
   // ── Report state: the server's signal first, its budget as the ceiling ──
   // `auto_generate_pdf` analyses flip to a terminal status slightly before
@@ -682,6 +692,7 @@ function AnalysisDetailView({ analysisId }) {
             >
               <img
                 src={mediaUrl(detail.preview_url)}
+                onError={() => onMediaError(detail.preview_url)}
                 alt={`Annotated preview of ${detail.media?.filename}`}
                 className="w-full max-h-[420px] object-contain rounded-[10px] border border-line-2 bg-bg-2"
               />
@@ -780,6 +791,7 @@ function AnalysisDetailView({ analysisId }) {
           index={lightboxIndex}
           setIndex={setLightboxIndex}
           onClose={() => setLightboxOpen(false)}
+          onImageError={onMediaError}
         />
       )}
     </div>

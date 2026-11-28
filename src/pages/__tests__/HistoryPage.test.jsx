@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -103,6 +103,36 @@ describe('HistoryPage', () => {
     await screen.findByRole('table')
     expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument()
     screen.getAllByRole('columnheader').forEach((th) => expect(th.textContent.trim()).not.toBe(''))
+  })
+
+  it('refetches the page once when a thumbnail fails, picking up a freshly signed URL', async () => {
+    // Thumbnail URLs are signed and expire (backend common/media_signing.py);
+    // a table left open past `exp` holds <img>s the server answers with 403.
+    const STALE = '/media/analyses/a1/preview.jpg?exp=100&sig=old'
+    const FRESH = '/media/analyses/a1/preview.jpg?exp=200&sig=new'
+    const page = (preview_url) => ({
+      count: 1, page: 1, pages: 1, page_size: 10, results: [{ ...paginatedRow, preview_url }],
+    })
+    api.apiGet.mockResolvedValueOnce(page(STALE)).mockResolvedValue(page(FRESH))
+
+    const { container } = renderHistoryPage()
+    await screen.findByText('clip.mp4')
+    const thumb = () => container.querySelector('img.thumb')
+    // The signed query string must reach the <img> untouched.
+    expect(thumb().getAttribute('src')).toMatch(/\?exp=100&sig=old$/)
+    await act(async () => {})
+    const before = api.apiGet.mock.calls.length
+
+    fireEvent.error(thumb())
+    await waitFor(() => expect(thumb().getAttribute('src')).toMatch(/sig=new$/))
+    expect(api.apiGet.mock.calls.length).toBe(before + 1)
+
+    // The fresh URL gets one try of its own, then the page stops asking.
+    fireEvent.error(thumb())
+    await waitFor(() => expect(api.apiGet.mock.calls.length).toBe(before + 2))
+    fireEvent.error(thumb())
+    await act(async () => {})
+    expect(api.apiGet.mock.calls.length).toBe(before + 2)
   })
 
   it('shows the empty state when count is 0', async () => {
