@@ -12,16 +12,53 @@ vi.mock('../../lib/api', async () => {
   return { ...actual, apiGet: vi.fn() }
 })
 
-function renderTopbar() {
+function renderTopbar(path = '/dashboard') {
   const store = configureStore({ reducer: { ui: uiReducer } })
   return render(
     <Provider store={store}>
-      <MemoryRouter initialEntries={['/dashboard']}>
+      <MemoryRouter initialEntries={[path]}>
         <Topbar />
       </MemoryRouter>
     </Provider>
   )
 }
+
+describe('Topbar — breadcrumb title per route', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.apiGet.mockResolvedValue({ results: [] })
+  })
+
+  // The breadcrumb's current-page label is the only <b> in the Topbar.
+  function breadcrumbText() {
+    return document.querySelector('b').textContent
+  }
+
+  it.each([
+    ['/dashboard', 'Dashboard'],
+    ['/upload', 'Upload'],
+    ['/analysis', 'Live Analysis'],
+    ['/analysis/abc-123', 'Analysis details'],
+    ['/reports', 'Reports'],
+    ['/history', 'History'],
+    ['/settings', 'Settings'],
+  ])('shows the right title at %s', (path, title) => {
+    renderTopbar(path)
+    expect(breadcrumbText()).toBe(title)
+  })
+
+  it('shows the search placeholder copy that matches what the palette searches (filename only)', () => {
+    renderTopbar('/analysis/abc-123')
+    expect(screen.getByText('Search analyses by filename…')).toBeInTheDocument()
+    expect(screen.queryByText(/Search reports, vehicles/)).not.toBeInTheDocument()
+  })
+
+  it('uses the same filename-only placeholder inside the open palette', () => {
+    renderTopbar('/analysis/abc-123')
+    fireEvent.click(screen.getByRole('button', { name: 'Open search' }))
+    expect(screen.getByPlaceholderText('Search analyses by filename…')).toBeInTheDocument()
+  })
+})
 
 describe('Topbar — command palette focus management (D21)', () => {
   beforeEach(() => {
