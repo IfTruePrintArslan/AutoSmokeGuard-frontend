@@ -64,6 +64,26 @@ describe('DashboardPage', () => {
     vi.clearAllMocks()
   })
 
+  it('describes the stats as analyses over the last 30 days, not cameras', async () => {
+    api.apiGet.mockResolvedValue(baseStats())
+
+    const { container } = renderDashboard()
+
+    await screen.findByText('Total analyses')
+    expect(container.textContent).toMatch(/detected in your analyses over the last 30 days/)
+    expect(container.textContent).not.toMatch(/across your cameras/)
+  })
+
+  it('shows a time-of-day greeting in the page heading', async () => {
+    api.apiGet.mockResolvedValue(baseStats())
+
+    renderDashboard()
+
+    const heading = await screen.findByRole('heading', { level: 1 })
+    expect(heading.textContent).toMatch(/^Good (morning|afternoon|evening)/)
+    expect(heading.textContent).not.toMatch(/Good afternoon, there/)
+  })
+
   it('labels the recent-analyses count "Vehicle detections" with an explanatory tooltip', async () => {
     api.apiGet.mockResolvedValue(baseStats({
       detections_over_time: Array.from({ length: 5 }, (_, i) => day(String(10 + i).padStart(2, '0'), i + 1)),
