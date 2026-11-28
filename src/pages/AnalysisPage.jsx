@@ -271,7 +271,7 @@ function AnalysisIndexView() {
               <div className="card-head">
                 <h3>Recent analyses</h3>
               </div>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto scroll-x-affordance" tabIndex={0} role="region" aria-label="Recent analyses table, scrollable">
                 <table>
                   <tbody>
                     <tr>
@@ -618,18 +618,20 @@ function AnalysisDetailView({ analysisId }) {
   const severityData = severityCountsToDistribution(detail.severity_counts)
   const severityTotal = severityData.reduce((sum, e) => sum + e.value, 0)
   const frames = detail.annotated_frames || []
+  // Stills have no timeline: a "0.0s" timestamp would be meaningless.
+  const isImage = detail.media?.media_type === 'image'
   const sampleRateText = fmtSampleRate(detail.settings_snapshot?.frame_sample_rate)
 
   return (
     <div className="flex flex-col gap-4">
       {/* Hero */}
       <div className="card overflow-hidden">
-        <div className="card-head">
-          <div>
-            <h3>{detail.media?.filename}</h3>
+        <div className="card-head flex-wrap gap-3">
+          <div className="min-w-0 max-w-full">
+            <h3 className="truncate" title={detail.media?.filename}>{detail.media?.filename}</h3>
             <div className="sub">Analyzed {fmtDate(detail.end_time || detail.created_at)}</div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 shrink-0 whitespace-nowrap">
             {detail.report?.report_id ? (
               <button type="button" className="btn btn-pri" onClick={handleDownload}>
                 Download PDF
@@ -706,9 +708,9 @@ function AnalysisDetailView({ analysisId }) {
         <div className="card overflow-hidden">
           <div className="card-head">
             <h3>Detections</h3>
-            <span className="sub">{vehicles.length} detection{vehicles.length !== 1 ? 's' : ''}</span>
+            <span className="sub">{vehicles.length} {VEHICLE_DETECTIONS_LABEL.toLowerCase().replace(/s$/, vehicles.length === 1 ? '' : 's')}</span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto scroll-x-affordance" tabIndex={0} role="region" aria-label="Detections table, scrollable">
             {vehicles.length === 0 ? (
               <EmptyState title="No vehicle detections" description="This analysis did not record any vehicle detections in the media." />
             ) : (
@@ -717,7 +719,7 @@ function AnalysisDetailView({ analysisId }) {
                   <tr>
                     <th>Vehicle</th>
                     <th>Frame</th>
-                    <th>Timestamp</th>
+                    {!isImage && <th>Timestamp</th>}
                     <th>Confidence</th>
                     <th>Severity</th>
                     <th>Intensity</th>
@@ -726,7 +728,9 @@ function AnalysisDetailView({ analysisId }) {
                     <tr key={v.vehicle_id}>
                       <td className="capitalize">{v.vehicle_type}</td>
                       <td className="mono">{v.frame_number}</td>
-                      <td className="mono">{v.timestamp_seconds != null ? `${v.timestamp_seconds.toFixed(1)}s` : '—'}</td>
+                      {!isImage && (
+                        <td className="mono">{v.timestamp_seconds != null ? `${v.timestamp_seconds.toFixed(1)}s` : '—'}</td>
+                      )}
                       <td className="mono">{v.confidence != null ? v.confidence.toFixed(2) : '—'}</td>
                       <td>{v.smoke ? <SeverityBadge severity={v.smoke.severity} /> : '—'}</td>
                       <td className="mono">{v.smoke?.intensity != null ? v.smoke.intensity.toFixed(2) : '—'}</td>
@@ -742,8 +746,9 @@ function AnalysisDetailView({ analysisId }) {
           data={severityData}
           total={severityTotal}
           title="Severity breakdown"
-          subtitle="This analysis"
-          unitLabel="detections"
+          subtitle="Smoke regions in this analysis"
+          unitLabel="smoke regions"
+          emptyLabel={detail.status === 'done' ? 'No smoke detected' : 'No detections yet.'}
         />
       </div>
 
@@ -767,12 +772,12 @@ export default function AnalysisPage() {
 
   return (
     <div className="flex flex-col">
-      <div className="page-head">
-        <div>
+      <div className="page-head flex-wrap gap-x-4 gap-y-2">
+        <div className="min-w-0">
           <h1>Analysis</h1>
           <p>Live progress and detection results.</p>
         </div>
-        <Link className="link" to="/analysis">← All analyses</Link>
+        <Link className="link whitespace-nowrap" to="/analysis">← All analyses</Link>
       </div>
       {/* `key` forces a full remount per analysis, so per-analysis local
           state (lightbox, report-polling attempts, etc.) always starts
