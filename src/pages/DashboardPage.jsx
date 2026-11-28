@@ -294,11 +294,12 @@ export default function DashboardPage() {
                         key={r.days}
                         type="button"
                         aria-pressed={active}
-                        aria-label={`Show the ${r.long}`}
                         onClick={() => setDays(r.days)}
                         className={`min-w-11 h-7 max-sm:h-11 max-sm:min-w-12 px-2.5 rounded-[7px] text-[12px] font-semibold cursor-pointer border-0 font-sans focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#fafafa] ${active ? 'bg-[#fafafa] text-[#0a0a0a]' : 'bg-transparent text-text-2 hover:text-text'}`}
                       >
                         {r.short}
+                        {' '}
+                        <span className="sr-only">({r.long})</span>
                       </button>
                     )
                   })}

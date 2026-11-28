@@ -176,7 +176,7 @@ function SliderField({ label, value, onChange, disabled, min = 0, max = 1, step 
     set('aria-describedby', invalid ? errorId : '')
   }, [disabled, invalid, errorId])
   return (
-    <div ref={wrapRef} className={disabled ? 'opacity-60' : undefined}>
+    <div ref={wrapRef}>
       <div className="flex justify-between items-center mb-2">
         <span className="text-[12.5px] font-[560] text-[#d4d4d4]">{label}</span>
         <span className="mono text-[12px] text-text-2">{fmtFixed(Number(value))}</span>
@@ -189,7 +189,7 @@ function SliderField({ label, value, onChange, disabled, min = 0, max = 1, step 
         step={step}
         disabled={disabled}
         aria-label={label}
-        className={disabled ? 'cursor-not-allowed [&_[role=slider]]:cursor-not-allowed! [&_[role=slider]]:shadow-none! [&_[role=slider]]:bg-[#a3a3a3]!' : undefined}
+        className={disabled ? 'opacity-60 cursor-not-allowed [&_[role=slider]]:cursor-not-allowed! [&_[role=slider]]:shadow-none! [&_[role=slider]]:bg-[#a3a3a3]!' : undefined}
       />
       {hint && <p className="text-[11px] text-muted mt-1.5">{hint}</p>}
     </div>
