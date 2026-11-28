@@ -5,6 +5,7 @@ export default function ProtectedRoute() {
   const location = useLocation()
   const bootstrapped = useSelector((state) => state.auth.bootstrapped)
   const user = useSelector((state) => state.auth.user)
+  const sessionEnded = useSelector((state) => state.auth.sessionEnded)
 
   // Wait for the initial bootstrap() check (reading storage + verifying the
   // token against /api/me) before making a redirect decision — otherwise a
@@ -21,7 +22,16 @@ export default function ProtectedRoute() {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location }} />
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{
+          from: location,
+          ...(sessionEnded && { flash: 'Your session has ended. Please sign in again.' }),
+        }}
+      />
+    )
   }
 
   return <Outlet />
