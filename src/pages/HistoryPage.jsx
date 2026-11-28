@@ -22,7 +22,7 @@ import {
   setPage,
   setPageSize,
   resetFilters,
-  selectHistoryFallbackPage,
+  historyParamsKey,
 } from '../features/history/historySlice'
 import { deleteAnalysis } from '../features/analysis/analysisSlice'
 import { pushToast } from '../features/ui/uiSlice'
@@ -147,8 +147,7 @@ export default function HistoryPage() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { items, count, page, pages, pageSize, filters, status, error, errorStatus, fieldErrors, pageOutOfRange } = useSelector((s) => s.history)
-  const fallbackPage = useSelector(selectHistoryFallbackPage)
+  const { items, count, page, pages, pageSize, filters, status, error, errorStatus, fieldErrors, clampedKey } = useSelector((s) => s.history)
 
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '')
   const [deleteTarget, setDeleteTarget] = useState(null)
@@ -173,6 +172,7 @@ export default function HistoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlString])
 
+  const isClamped = clampedKey !== null && clampedKey === historyParamsKey({ page, page_size: pageSize, ...filters })
   const dateRangeInvalid = !!(filters.date_from && filters.date_to && filters.date_from > filters.date_to)
 
   // State -> URL (push so Back undoes the last change; the first normalization
@@ -181,10 +181,12 @@ export default function HistoryPage() {
     if (!ready) return
     if (stateUrl !== urlString) {
       writtenUrlsRef.current.add(stateUrl)
-      setSearchParams(new URLSearchParams(stateUrl), { replace: !syncedOnceRef.current })
+      setSearchParams(new URLSearchParams(stateUrl), { replace: !syncedOnceRef.current || isClamped })
     }
     syncedOnceRef.current = true
     if (dateRangeInvalid) return
+    // The out-of-range clamp already loaded exactly this page.
+    if (isClamped) return
     dispatch(fetchHistory({ page, page_size: pageSize, ...filters }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, page, pageSize, filters])
@@ -203,14 +205,6 @@ export default function HistoryPage() {
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput])
-
-  // The requested page no longer exists (e.g. deleting the last row on it) —
-  // clamp to the last known-good page rather than stranding the view on a
-  // permanently-empty page. `pageOutOfRange` (and so `fallbackPage`) clears
-  // itself on the next `fetchHistory.pending`, so this cannot loop.
-  useEffect(() => {
-    if (fallbackPage) dispatch(setPage(fallbackPage))
-  }, [fallbackPage, dispatch])
 
   const handleSelectFilter = (key) => (value) => {
     dispatch(setFilter({ key, value: value === 'all' ? '' : value }))
@@ -356,7 +350,7 @@ export default function HistoryPage() {
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-11 w-full" />)}
           </div>
         </div>
-      ) : status === 'rejected' && !items.length && !pageOutOfRange ? (
+      ) : status === 'rejected' && !items.length ? (
         errorStatus === 400 ? (
           <div id="history-filter-error" role="alert" className="card p-[18px] text-[13px]">
             <p className="text-high font-[550]">{error}</p>

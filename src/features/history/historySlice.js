@@ -25,17 +25,22 @@ const initialState = {
   // requestId of the newest in-flight fetch. Responses for any other request
   // are stale (a slower, older request landing late) and must be ignored.
   currentRequestId: null,
-  // True when the last fetch asked for a page the server no longer has (DRF
-  // answers `NotFound` for any page past the end). Deleting the only row on
-  // the last page is the common way to get here. The page component is
-  // expected to react by clamping to `pages` — see the note on the rejected
-  // reducer below.
-  pageOutOfRange: false,
+  // Set when the last fetch asked for a page past the end and the thunk
+  // clamped to the real last page itself. It is the params key of the data now
+  // on screen, so the page doesn't refetch what the clamp already loaded.
+  clampedKey: null,
 }
 
 function extractRejection(err) {
   if (err instanceof ApiError) return { status: err.status, detail: err.detail, code: err.code, errors: err.errors || null }
   return { status: 0, detail: err?.message || 'Something went wrong.', code: null }
+}
+
+// Stable identity of a history query (empty values dropped, keys sorted).
+export function historyParamsKey(params) {
+  const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  entries.sort(([a], [b]) => (a < b ? -1 : 1))
+  return JSON.stringify(entries.map(([k, v]) => [k, String(v)]))
 }
 
 // DRF's pagination raises `NotFound` for an out-of-range page; the project's
@@ -54,22 +59,39 @@ export function tzOffsetForDate(ymd) {
   return Number.isFinite(offset) ? offset : null
 }
 
+function buildPath(params) {
+  const query = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') query.set(key, value)
+  })
+  // The backend interprets date_from/date_to as local calendar dates;
+  // tell it which timezone (date_from's wins if both are set).
+  const tz = tzOffsetForDate(params.date_from) ?? tzOffsetForDate(params.date_to)
+  if (tz !== null) query.set('tz_offset', String(tz))
+  const qs = query.toString()
+  return `/api/history${qs ? `?${qs}` : ''}`
+}
+
 export const fetchHistory = createAsyncThunk(
   'history/fetchHistory',
   async (params = {}, { rejectWithValue }) => {
     try {
-      const query = new URLSearchParams()
-      Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== null && value !== '') query.set(key, value)
-      })
-      // The backend interprets date_from/date_to as local calendar dates;
-      // tell it which timezone (date_from's wins if both are set).
-      const tz = tzOffsetForDate(params.date_from) ?? tzOffsetForDate(params.date_to)
-      if (tz !== null) query.set('tz_offset', String(tz))
-      const qs = query.toString()
-      return await apiGet(`/api/history${qs ? `?${qs}` : ''}`)
+      return await apiGet(buildPath(params))
     } catch (err) {
-      return rejectWithValue(extractRejection(err))
+      const rejection = extractRejection(err)
+      if (!isPageOutOfRange(rejection) || !(Number(params.page) > 1)) return rejectWithValue(rejection)
+      // The requested page is past the end (deep link, or the last row on it
+      // was deleted). Learn the real size from page 1, then jump straight to
+      // the last valid page: at most two extra requests, however far out.
+      try {
+        const first = await apiGet(buildPath({ ...params, page: 1 }))
+        const size = first.page_size || Number(params.page_size) || 10
+        const last = Math.max(1, Math.ceil((first.count || 0) / size))
+        const data = last > 1 ? await apiGet(buildPath({ ...params, page: last })) : first
+        return { ...data, clampedKey: historyParamsKey({ ...params, page: data.page }) }
+      } catch (err2) {
+        return rejectWithValue(extractRejection(err2))
+      }
     }
   }
 )
@@ -115,7 +137,7 @@ const historySlice = createSlice({
         state.error = null
         state.errorStatus = null
         state.fieldErrors = null
-        state.pageOutOfRange = false
+        state.clampedKey = null
       })
       .addCase(fetchHistory.fulfilled, (state, action) => {
         if (action.meta.requestId !== state.currentRequestId) return
@@ -125,7 +147,7 @@ const historySlice = createSlice({
         state.page = action.payload.page
         state.pages = action.payload.pages
         state.pageSize = action.payload.page_size
-        state.pageOutOfRange = false
+        state.clampedKey = action.payload.clampedKey || null
       })
       .addCase(fetchHistory.rejected, (state, action) => {
         if (action.meta.requestId !== state.currentRequestId) return
@@ -133,33 +155,14 @@ const historySlice = createSlice({
         state.error = action.payload?.detail || 'Failed to load history.'
         state.errorStatus = action.payload?.status ?? null
         state.fieldErrors = action.payload?.errors || null
-        if (!isPageOutOfRange(action.payload)) {
-          // Don't keep presenting the previous (differently filtered) rows as
-          // if they were the result of the current controls.
-          state.items = []
-          state.count = 0
-          return
-        }
-        // The requested page is gone (the last row on it was just deleted).
-        // Leaving `items` untouched would keep rendering rows the server has
-        // confirmed do not exist — including the one the user just deleted,
-        // whose View link now 404s. Drop them, and point `pages` at the
-        // best-known last valid page so the component can clamp `page` to it
-        // and refetch. `count` is left alone: it is the pre-delete total and
-        // is the only basis the clamp has; `pageOutOfRange` is the signal.
+        // Don't keep presenting the previous (differently filtered) rows as
+        // if they were the result of the current controls.
         state.items = []
-        state.pages = Math.max(1, state.page - 1)
-        state.pageOutOfRange = true
+        state.count = 0
       })
   },
 })
 
 export const { setFilter, setFilters, resetFilters, hydrate, setPage, setPageSize } = historySlice.actions
-
-// The page the component should clamp to after an out-of-range fetch, or
-// null when nothing needs clamping. Dispatch `setPage(...)` with it and the
-// existing fetch effect re-runs against a page that exists.
-export const selectHistoryFallbackPage = (state) =>
-  state.history.pageOutOfRange && state.history.page > 1 ? state.history.pages : null
 
 export default historySlice.reducer
