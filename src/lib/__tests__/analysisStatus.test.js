@@ -22,6 +22,16 @@ describe('pipelineStepIndex', () => {
     expect(pipelineStepIndex('running', 'aggregating')).toBe(3)
     expect(pipelineStepIndex('running', 'writing artifacts')).toBe(4)
   })
+  it('maps reading plates to the analysis step, not backwards from the stage before it', () => {
+    expect(stageLabel('reading plates')).toBe('Reading number plates')
+    expect(pipelineStepIndex('running', 'reading plates')).toBe(3)
+    expect(pipelineStepIndex('running', 'reading plates')).toBeGreaterThanOrEqual(
+      pipelineStepIndex('running', 'aggregating'),
+    )
+    expect(pipelineStepIndex('running', 'reading plates')).toBeLessThanOrEqual(
+      pipelineStepIndex('running', 'writing artifacts'),
+    )
+  })
 })
 
 describe('describeFailure', () => {
