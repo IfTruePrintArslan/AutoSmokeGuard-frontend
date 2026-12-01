@@ -12,6 +12,7 @@ const STAGE_LABELS = {
   detecting: 'Detecting vehicles',
   segmenting: 'Segmenting smoke',
   aggregating: 'Scoring severity',
+  'reading plates': 'Reading number plates',
   'writing artifacts': 'Generating report',
   done: 'Done',
   failed: 'Failed',
@@ -41,6 +42,7 @@ const STAGE_STEP = {
   detecting: 1,
   segmenting: 2,
   aggregating: 3,
+  'reading plates': 3,
   'writing artifacts': 4,
 }
 
