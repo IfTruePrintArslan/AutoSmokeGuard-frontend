@@ -1011,3 +1011,54 @@ describe('AnalysisIndexView below sm (stacked cards)', () => {
     expect(screen.getAllByRole('link', { name: 'View' })[0]).toHaveAttribute('href', '/analysis/d1')
   })
 })
+
+describe('AnalysisPage plate reading', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const plate = (over = {}) => ({ text: 'LEA1234', display: 'LEA-1234', text_auto: 'LEA1234', year: null, year_auto: null, status: 'read', confidence: 0.9, source: 'auto', image: null, corrected_at: null, corrected_by: null, ...over })
+  const plateDetail = (over = {}) => ({
+    ...doneDetail,
+    vehicles: [{ ...doneDetail.vehicles[0], identified_vehicle_id: 'iv1' }],
+    identified_vehicles: [{ id: 'iv1', track_index: 0, vehicle_type: 'car', detections: 1, has_smoke: true, crop: null, plate: plate({ status: 'uncertain' }) }],
+    plate_run: { status: 'ran', reason: '', counts: {} },
+    report_stale: false,
+    ...over,
+  })
+
+  it('shows an Identified vehicles list and a read-only Plate column with the uncertain chip', async () => {
+    api.apiGet.mockResolvedValue(plateDetail())
+    renderAnalysisDetail('a1')
+    expect(await screen.findByRole('heading', { name: 'Identified vehicles' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Plate' })).toBeInTheDocument()
+    // once in the list, once in the table
+    expect(screen.getAllByText('LEA-1234')).toHaveLength(2)
+    expect(screen.getAllByText('Check')).toHaveLength(2)
+    // only the list is editable
+    expect(screen.getAllByRole('button', { name: /edit plate/i })).toHaveLength(1)
+  })
+
+  it('an analysis from before the feature shows a dash and no list', async () => {
+    api.apiGet.mockResolvedValue({ ...doneDetail, identified_vehicles: [], plate_run: { status: '', reason: '', counts: {} }, report_stale: false })
+    renderAnalysisDetail('a1')
+    expect(await screen.findByRole('heading', { name: 'Identified vehicles' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: /identified vehicles/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the stale-report banner with a working regenerate action', async () => {
+    api.apiGet.mockResolvedValue(plateDetail({ report: { report_id: 'r1', generated_at: 't' }, report_stale: true }))
+    api.apiPost.mockResolvedValueOnce({ report_id: 'r2', generated_at: 't2' })
+    renderAnalysisDetail('a1')
+    const banner = await screen.findByRole('status', { name: /report out of date/i })
+    expect(banner).toHaveTextContent(/plate was corrected/i)
+    fireEvent.click(within(banner).getByRole('button', { name: /regenerate report/i }))
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith('/api/analysis/a1/report', {}))
+    await waitFor(() => expect(screen.queryByRole('status', { name: /report out of date/i })).not.toBeInTheDocument())
+  })
+
+  it('no banner when the report is current', async () => {
+    api.apiGet.mockResolvedValue(plateDetail({ report: { report_id: 'r1', generated_at: 't' }, report_stale: false }))
+    renderAnalysisDetail('a1')
+    await screen.findByRole('heading', { name: 'Identified vehicles' })
+    expect(screen.queryByRole('status', { name: /report out of date/i })).not.toBeInTheDocument()
+  })
+})

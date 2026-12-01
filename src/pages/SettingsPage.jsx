@@ -214,6 +214,7 @@ const FIELDS = [
   'allowed_image_formats', 'allowed_video_formats', 'max_upload_mb',
   'confidence_threshold', 'smoke_mask_threshold', 'severity_low_max',
   'severity_moderate_max', 'frame_sample_rate', 'auto_generate_pdf', 'max_video_seconds',
+  'plate_reading_enabled', 'plate_confidence_threshold',
 ]
 
 export default function SettingsPage() {
@@ -529,6 +530,32 @@ export default function SettingsPage() {
               aria-label="Auto-generate PDF report"
             />
           </div>
+
+          <div className="flex items-center justify-between gap-3 sm:col-span-1">
+            <div>
+              <b className="text-[12.5px] font-[550] block">Read number plates</b>
+              <span className="text-[11px] text-muted">Read the plate of each smoking vehicle during an analysis</span>
+            </div>
+            <Switch
+              checked={form.plate_reading_enabled !== false}
+              onCheckedChange={(v) => setField('plate_reading_enabled', v)}
+              disabled={!isAdmin}
+              aria-label="Read number plates"
+            />
+          </div>
+
+          <SliderField
+            label="Plate confidence threshold"
+            value={form.plate_confidence_threshold}
+            onChange={(v) => setField('plate_confidence_threshold', v)}
+            disabled={!isAdmin}
+            hint="Plates read below this confidence are marked 'Check' instead of 'Read'."
+            min={RULES.plate_confidence_threshold.min}
+            max={RULES.plate_confidence_threshold.max}
+            errorId="err-plate_confidence_threshold"
+            invalid={!!errFor('plate_confidence_threshold')}
+          />
+          <SliderPairError id="err-plate_confidence_threshold" message={errFor('plate_confidence_threshold')} />
 
           <SliderField
             label="Confidence threshold"

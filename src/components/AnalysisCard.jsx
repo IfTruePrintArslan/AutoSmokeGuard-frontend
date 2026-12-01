@@ -5,12 +5,13 @@ import { isFinished } from '../lib/analysisStatus'
 import { mediaUrl } from '../lib/api'
 import { formatDateTime, formatConfidence } from '../lib/format'
 import { VEHICLE_DETECTIONS_LABEL } from '../lib/copy'
+import PlateChip from './analysis/PlateChip'
 
 // One analysis as a stacked card, for phone widths where a table would
 // overflow. Shared by History and the Dashboard's Recent analyses so the two
 // read the same. `actions` is the bottom button row (each page decides which
 // actions it offers); `onClick` makes the card itself clickable.
-export default function AnalysisCard({ row, onClick, onThumbError, actions }) {
+export default function AnalysisCard({ row, onClick, onThumbError, actions, showOwner = false }) {
   const finished = isFinished(row)
   const showSmoke = row.total_smoke !== undefined
   return (
@@ -50,6 +51,17 @@ export default function AnalysisCard({ row, onClick, onThumbError, actions }) {
         {showSmoke && <div><dt className="text-muted text-[11px]">Smoke</dt><dd className="mono">{finished ? (row.total_smoke ?? '—') : '—'}</dd></div>}
         <div><dt className="text-muted text-[11px]">Confidence</dt><dd className="mono">{finished ? formatConfidence(row.avg_confidence) : '—'}</dd></div>
       </dl>
+      {showOwner && row.owner ? <div className="text-[12px] text-text-2">Owner: {row.owner}</div> : null}
+      {Array.isArray(row.plates) && row.plates.length > 0 && (
+        <ul className="flex flex-wrap gap-x-3 gap-y-1.5" aria-label="Number plates">
+          {row.plates.map((p) => (
+            <li key={p.display} className="inline-flex items-center gap-1.5">
+              <span className="mono text-[12.5px]">{p.display}</span>
+              <PlateChip plate={p} />
+            </li>
+          ))}
+        </ul>
+      )}
       {actions && <div className="flex gap-2">{actions}</div>}
     </li>
   )

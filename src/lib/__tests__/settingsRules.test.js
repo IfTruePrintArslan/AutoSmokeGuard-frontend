@@ -9,6 +9,7 @@ const ok = {
   max_upload_mb: 512, max_video_seconds: 300, frame_sample_rate: 5,
   confidence_threshold: 0.35, smoke_mask_threshold: 0.5,
   severity_low_max: 0.33, severity_moderate_max: 0.66,
+  plate_confidence_threshold: 0.6,
 }
 
 describe('settingsRules', () => {
@@ -47,5 +48,13 @@ describe('settingsRules', () => {
     const bad = { ...ok, max_upload_mb: -1, frame_sample_rate: 0 }
     expect(Object.keys(validateSettings(bad, ['frame_sample_rate']))).toEqual(['frame_sample_rate'])
     expect(validateSettings(bad, [])).toEqual({})
+  })
+
+  it('bounds the plate confidence threshold to 0.30–0.99', () => {
+    expect(numberFieldError('plate_confidence_threshold', 0.29)).toMatch(/0.3 and 0.99/)
+    expect(numberFieldError('plate_confidence_threshold', 1)).toMatch(/0.3 and 0.99/)
+    expect(numberFieldError('plate_confidence_threshold', 0.3)).toBe('')
+    expect(numberFieldError('plate_confidence_threshold', 0.99)).toBe('')
+    expect(validateSettings({ ...ok, plate_confidence_threshold: 0.1 }).plate_confidence_threshold).toBeTruthy()
   })
 })

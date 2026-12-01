@@ -9,6 +9,8 @@ import reducer, {
   startAnalysis,
   pollStatus,
   fetchAnalysis,
+  patchPlate,
+  generateReport,
   deleteAnalysis,
   cancelAnalysis,
   TERMINAL_STATUSES,
@@ -34,6 +36,7 @@ vi.mock('../../../lib/api', async () => {
     apiGet: vi.fn(),
     apiPost: vi.fn(),
     apiDelete: vi.fn(),
+    apiPatch: vi.fn(),
   }
 })
 
@@ -511,5 +514,46 @@ describe('cancelled runs and cancelAnalysis', () => {
     const result = await store.dispatch(cancelAnalysis('j1'))
     expect(result.payload.status).toBe(404)
     expect(api.apiGet).not.toHaveBeenCalled()
+  })
+})
+
+describe('plate correction state', () => {
+  it('no longer carries the dead plateRedaction / nightMode settings', () => {
+    const state = reducer(undefined, { type: '@@init' })
+    expect(state.settings).not.toHaveProperty('plateRedaction')
+    expect(state.settings).not.toHaveProperty('nightMode')
+  })
+
+  const withDetail = (report) => ({
+    ...reducer(undefined, { type: '@@init' }),
+    detail: {
+      byId: { a1: { analysis_id: 'a1', report, report_stale: false, identified_vehicles: [{ id: 'iv1', plate: { display: 'A-1', source: 'auto' } }, { id: 'iv2', plate: { display: 'B-2', source: 'auto' } }] } },
+      status: 'fulfilled', error: null, notFound: false,
+    },
+  })
+  const fulfilled = (payload) => patchPlate.fulfilled(payload, 'rid', { analysisId: 'a1', id: 'iv1', plateText: 'X' })
+
+  it('patchPlate calls the PATCH endpoint and returns the updated vehicle', async () => {
+    api.apiPatch.mockResolvedValueOnce({ id: 'iv1', plate: { display: 'X-1', source: 'officer' } })
+    const store = configureStore({ reducer: { analysis: reducer } })
+    const res = await store.dispatch(patchPlate({ analysisId: 'a1', id: 'iv1', plateText: 'X-1' }))
+    expect(api.apiPatch).toHaveBeenCalledWith('/api/analysis/a1/identified-vehicles/iv1/plate', { plate_text: 'X-1' })
+    expect(res.payload.plate.source).toBe('officer')
+  })
+
+  it('replaces just that vehicle and marks an existing report stale', () => {
+    const next = reducer(withDetail({ report_id: 'r1' }), fulfilled({ id: 'iv1', plate: { display: 'X-1', source: 'officer' } }))
+    const d = next.detail.byId.a1
+    expect(d.identified_vehicles[0].plate.display).toBe('X-1')
+    expect(d.identified_vehicles[1].plate.display).toBe('B-2')
+    expect(d.report_stale).toBe(true)
+  })
+
+  it('does not mark stale when no report exists, and regenerating clears it', () => {
+    const none = reducer(withDetail(null), fulfilled({ id: 'iv1', plate: { display: 'X-1', source: 'officer' } }))
+    expect(none.detail.byId.a1.report_stale).toBe(false)
+    const stale = reducer(withDetail({ report_id: 'r1' }), fulfilled({ id: 'iv1', plate: { display: 'X-1', source: 'officer' } }))
+    const regen = reducer(stale, generateReport.fulfilled({ analysis_id: 'a1', report: { report_id: 'r2', generated_at: 't' } }, 'rid', 'a1'))
+    expect(regen.detail.byId.a1.report_stale).toBe(false)
   })
 })

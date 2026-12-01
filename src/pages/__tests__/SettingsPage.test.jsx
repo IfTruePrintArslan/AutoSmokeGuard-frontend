@@ -29,6 +29,8 @@ const settingsPayload = {
   frame_sample_rate: 5,
   auto_generate_pdf: true,
   max_video_seconds: 300,
+  plate_reading_enabled: true,
+  plate_confidence_threshold: 0.6,
   updated_at: '2026-01-01T00:00:00Z',
   updated_by: null,
   runtime: null,
@@ -513,5 +515,39 @@ describe('SettingsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
       expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save settings. Please try again.")
     })
+  })
+})
+
+describe('SettingsPage plate reading', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('shows the plate switch and threshold, and saves a toggle', async () => {
+    api.apiGet.mockResolvedValueOnce(settingsPayload)
+    api.apiPatch.mockResolvedValueOnce({ ...settingsPayload, plate_reading_enabled: false })
+    renderSettingsPage('admin')
+    const sw = await screen.findByRole('switch', { name: 'Read number plates' })
+    expect(sw).toBeChecked()
+    expect(screen.getByRole('slider', { name: 'Plate confidence threshold' })).toHaveAttribute('aria-valuemin', '0.3')
+    expect(screen.getByRole('slider', { name: 'Plate confidence threshold' })).toHaveAttribute('aria-valuemax', '0.99')
+    fireEvent.click(sw)
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+    await waitFor(() => expect(api.apiPatch).toHaveBeenCalled())
+    expect(api.apiPatch.mock.calls[0][1]).toMatchObject({ plate_reading_enabled: false })
+  })
+
+  it('a non-admin sees both controls disabled', async () => {
+    api.apiGet.mockResolvedValueOnce(settingsPayload)
+    renderSettingsPage('user')
+    expect(await screen.findByRole('switch', { name: 'Read number plates' })).toBeDisabled()
+  })
+
+  it('keeps working against a server that does not send the plate settings yet', async () => {
+    const old = { ...settingsPayload }
+    delete old.plate_reading_enabled
+    delete old.plate_confidence_threshold
+    api.apiGet.mockResolvedValueOnce(old)
+    renderSettingsPage('admin')
+    expect(await screen.findByRole('switch', { name: 'Read number plates' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled()
   })
 })

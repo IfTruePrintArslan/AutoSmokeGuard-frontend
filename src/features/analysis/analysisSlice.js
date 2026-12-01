@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk, createSelector } from '@reduxjs/toolkit'
-import { apiGet, apiPost, apiDelete, ApiError } from '../../lib/api'
+import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from '../../lib/api'
 
 // Status vocabulary: 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 // (API_CONTRACT.md). Only the last three are terminal. Exported so every
@@ -26,8 +26,6 @@ const initialState = {
     frameSampling: null,
     sensitivity: null,
     autoPdf: null,
-    plateRedaction: true,
-    nightMode: false,
   },
   // Most recently started/polled StatusObj — drives the "just started" UX
   // right after Upload -> Start analysis without waiting on a fetch round-trip.
@@ -136,8 +134,6 @@ export const CONFIDENCE_MAX = 0.75
 // The server derives `smoke_mask_threshold` from the raw `sensitivity` it is
 // sent and must use the same direction (0 -> 0.25 .. 100 -> 0.75 ascending);
 // the contract has no client-settable field for it, so it is not sent here.
-// `plateRedaction` / `nightMode` are presentational-only toggles the API
-// contract does not define a field for, so they are intentionally omitted.
 export function toApiSettings(settings) {
   // Only fields the user actually changed (non-null) are sent; everything
   // else is left for the server to take from the admin's system settings.
@@ -223,6 +219,20 @@ export const generateReport = createAsyncThunk(
     try {
       const report = await apiPost(`/api/analysis/${analysis_id}/report`, {})
       return { analysis_id, report }
+    } catch (err) {
+      return rejectWithValue(extractRejection(err))
+    }
+  }
+)
+
+// An officer's correction of one vehicle's plate. An empty `plateText`
+// reverts to the automatic reading. Resolves with the updated
+// identified-vehicle object; a 400 rejects with `errors.plate_text`.
+export const patchPlate = createAsyncThunk(
+  'analysis/patchPlate',
+  async ({ analysisId, id, plateText }, { rejectWithValue }) => {
+    try {
+      return await apiPatch(`/api/analysis/${analysisId}/identified-vehicles/${id}/plate`, { plate_text: plateText })
     } catch (err) {
       return rejectWithValue(extractRejection(err))
     }
@@ -427,7 +437,20 @@ const analysisSlice = createSlice({
             report_id: report.report_id,
             generated_at: report.generated_at,
           }
+          // A fresh render reflects every correction made so far.
+          state.detail.byId[analysis_id].report_stale = false
         }
+      })
+
+      // patchPlate: swap in the updated vehicle. The server marks an existing
+      // PDF stale on any correction; mirror that so the banner shows at once.
+      .addCase(patchPlate.fulfilled, (state, action) => {
+        const detail = state.detail.byId[action.meta.arg.analysisId]
+        const updated = action.payload
+        if (!detail || !updated || typeof updated !== 'object') return
+        const list = Array.isArray(detail.identified_vehicles) ? detail.identified_vehicles : []
+        detail.identified_vehicles = list.map((v) => (v.id === updated.id ? updated : v))
+        if (detail.report?.report_id) detail.report_stale = true
       })
 
       // deleteAnalysis
