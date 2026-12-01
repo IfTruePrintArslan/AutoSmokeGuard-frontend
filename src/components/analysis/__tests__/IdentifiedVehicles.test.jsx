@@ -211,4 +211,26 @@ describe('IdentifiedVehicles', () => {
     fireEvent.error(screen.getByRole('img', { name: /crop/i }))
     expect(screen.getByText('No image')).toBeInTheDocument()
   })
+
+  it('retries an image when its src changes after a failure', () => {
+    const v = (crop) => [iv('iv6', { crop })]
+    const store = configureStore({ reducer: { analysis: analysisReducer } })
+    const ui = (crop) => (
+      <Provider store={store}>
+        <IdentifiedVehicles analysisId="a1" vehicles={v(crop)} plateRun={{ status: 'ran', reason: '', counts: {} }} />
+      </Provider>
+    )
+    const { rerender } = render(ui('/media/old.jpg?sig=1'))
+    fireEvent.error(screen.getByRole('img', { name: /crop/i }))
+    expect(screen.getByText('No image')).toBeInTheDocument()
+    rerender(ui('/media/new.jpg?sig=2'))
+    expect(screen.queryByText('No image')).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /crop/i })).toHaveAttribute('src', expect.stringContaining('new.jpg'))
+  })
+
+  it('letterboxes the plate image (object-contain) so it is never clipped', () => {
+    const v = iv('iv7', { plate: plate({ image: '/media/plate.jpg' }) })
+    renderIt({ vehicles: [v] })
+    expect(screen.getByRole('img', { name: /plate image/i }).className).toMatch(/object-contain/)
+  })
 })

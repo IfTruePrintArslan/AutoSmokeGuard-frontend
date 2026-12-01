@@ -18,8 +18,10 @@ function capitalise(s) {
 
 // An image that may have a stale signed URL: on error show a placeholder
 // instead of a broken-image icon.
-function Thumb({ src, alt, className }) {
-  const [failed, setFailed] = useState(false)
+function Thumb({ src, alt, className, fit = 'object-cover' }) {
+  // Remember WHICH src failed, so a new src (refreshed signed URL) is tried again.
+  const [failedSrc, setFailedSrc] = useState(null)
+  const failed = failedSrc === src
   if (!src || failed) {
     return (
       <div className={`${className} flex items-center justify-center text-[10px] text-muted text-center`} role="img" aria-label={src ? `${alt} unavailable` : undefined} aria-hidden={src ? undefined : 'true'}>
@@ -27,7 +29,7 @@ function Thumb({ src, alt, className }) {
       </div>
     )
   }
-  return <img src={mediaUrl(src)} alt={alt} className={`${className} object-cover`} onError={() => setFailed(true)} />
+  return <img src={mediaUrl(src)} alt={alt} className={`${className} ${fit}`} onError={() => setFailedSrc(src)} />
 }
 
 function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, editButtonRef }) {
@@ -129,7 +131,7 @@ function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, edit
         )}
       </div>
       {plate?.image && !editing && (
-        <Thumb src={plate.image} alt={`Plate image for ${label.toLowerCase()}`} className="h-10 w-[120px] rounded-[6px] border border-line-2 bg-bg-2 shrink-0" />
+        <Thumb src={plate.image} alt={`Plate image for ${label.toLowerCase()}`} className="h-10 w-[120px] rounded-[6px] border border-line-2 bg-bg-2 shrink-0" fit="object-contain" />
       )}
       {!editing && (
         <button ref={editButtonRef} type="button" className="btn btn-ghost" aria-label={`Edit plate for ${label.toLowerCase()}`} onClick={startEdit}>
