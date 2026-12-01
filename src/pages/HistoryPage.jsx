@@ -18,6 +18,8 @@ import ConfirmDialog from '../components/ui/ConfirmDialog'
 import SeverityBadge from '../components/ui/SeverityBadge'
 import StatusBadge from '../components/ui/StatusBadge'
 import InfoTooltip from '../components/ui/InfoTooltip'
+import PlateChip from '../components/analysis/PlateChip'
+import { shouldShowOwner } from '../lib/plates'
 import {
   fetchHistory,
   setFilter,
@@ -77,6 +79,7 @@ const FIELD_LABELS = {
   date_from: 'From',
   date_to: 'To',
   search: 'Search',
+  plate: 'Plate',
   ordering: 'Order by',
   page: 'Page',
   page_size: 'Page size',
@@ -111,9 +114,10 @@ function toUrlString({ filters, page, pageSize }) {
   return next.toString()
 }
 
-const FILTER_KEYS = ['severity', 'vehicle_type', 'status', 'date_from', 'date_to', 'search', 'ordering']
+const FILTER_KEYS = ['severity', 'vehicle_type', 'status', 'date_from', 'date_to', 'search', 'plate', 'ordering']
 
 const FILTER_KEYS_LIST = FILTER_KEYS
+
 
 export default function HistoryPage() {
   const dispatch = useDispatch()
@@ -123,6 +127,12 @@ export default function HistoryPage() {
   const { items, count, page, pages, pageSize, filters, status, error, errorStatus, fieldErrors, clampedKey } = useSelector((s) => s.history)
 
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '')
+  const [plateInput, setPlateInput] = useState(() => searchParams.get('plate') || '')
+  // Latest filters for the debounce timers: a deep link's URL value reaches the
+  // store after the timer was armed, and a stale compare would reset the page.
+  const filtersRef = useRef(filters)
+  const currentUser = useSelector((s) => s.auth?.user)
+  const showOwner = shouldShowOwner(items, currentUser)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const [ready, setReady] = useState(false)
@@ -131,6 +141,7 @@ export default function HistoryPage() {
   const writtenUrlsRef = useRef(new Set())
   const urlString = searchParams.toString()
   const stateUrl = toUrlString({ filters, page, pageSize })
+  useEffect(() => { filtersRef.current = filters })
 
   // URL -> state. Runs on mount (deep link / reload) and whenever the URL
   // changes without the state having caused it (browser Back/Forward). All
@@ -170,10 +181,23 @@ export default function HistoryPage() {
     if (ready) setSearchInput(filters.search || '')
   }, [ready, filters.search])
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (ready) setPlateInput(filters.plate || '')
+  }, [ready, filters.plate])
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (plateInput !== filtersRef.current.plate) dispatch(setFilter({ key: 'plate', value: plateInput }))
+    }, 300)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plateInput])
+
   // Debounced (300ms) search box -> filters.search
   useEffect(() => {
     const id = setTimeout(() => {
-      if (searchInput !== filters.search) dispatch(setFilter({ key: 'search', value: searchInput }))
+      if (searchInput !== filtersRef.current.search) dispatch(setFilter({ key: 'search', value: searchInput }))
     }, 300)
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -186,6 +210,7 @@ export default function HistoryPage() {
   const handleResetFilters = () => {
     dispatch(resetFilters())
     setSearchInput('')
+    setPlateInput('')
   }
 
   const hasActiveFilters = FILTER_KEYS.some((k) => k !== 'ordering' && filters[k])
@@ -245,7 +270,7 @@ export default function HistoryPage() {
       {showFilters && (
       <>
       <div className="card p-[14px] mb-4 grid grid-cols-2 md:grid-cols-4 items-start gap-3">
-        <div className="min-w-0 col-span-2">
+        <div className="min-w-0 col-span-2 md:col-span-1">
           <label className="block text-[11px] font-semibold text-muted mb-1.5" htmlFor="history-search">Search</label>
           <input
             id="history-search"
@@ -254,6 +279,20 @@ export default function HistoryPage() {
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="h-10 w-full rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3 focus-visible:ring-2 focus-visible:ring-white/10"
+          />
+        </div>
+
+        <div className="min-w-0 col-span-2 md:col-span-1">
+          <label className="block text-[11px] font-semibold text-muted mb-1.5" htmlFor="history-plate">Plate</label>
+          <input
+            id="history-plate"
+            type="search"
+            placeholder="e.g. LEA-1234"
+            autoComplete="off"
+            spellCheck={false}
+            value={plateInput}
+            onChange={(e) => setPlateInput(e.target.value)}
+            className="mono h-10 w-full rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text outline-none focus-visible:border-text-3 focus-visible:ring-2 focus-visible:ring-white/10"
           />
         </div>
 
@@ -388,6 +427,7 @@ export default function HistoryPage() {
                   row={row}
                   onClick={(e) => handleRowClick(e, row)}
                   onThumbError={onThumbError}
+                  showOwner={showOwner}
                   actions={(
                     <>
                       <Link className="btn btn-ghost h-11 flex-1 justify-center" to={`/analysis/${row.analysis_id}`}>View</Link>
@@ -413,6 +453,8 @@ export default function HistoryPage() {
               <tbody>
                 <tr>
                   <th>Source</th>
+                  {showOwner && <th>Owner</th>}
+                  <th>Plates</th>
                   <th className="whitespace-nowrap">Date</th>
                   <th>
                     <span className="inline-flex items-center gap-1.5">
@@ -457,6 +499,19 @@ export default function HistoryPage() {
                           </Link>
                         </div>
                       </div>
+                    </td>
+                    {showOwner && <td className="text-text-2 max-w-[140px] truncate" title={row.owner}>{row.owner || '—'}</td>}
+                    <td className="min-w-[120px]">
+                      {Array.isArray(row.plates) && row.plates.length > 0 ? (
+                        <ul className="flex flex-col gap-1" aria-label="Number plates">
+                          {row.plates.map((p) => (
+                            <li key={p.display} className="flex flex-col items-start gap-0.5 whitespace-nowrap">
+                              <span className="mono text-[12.5px]">{p.display}</span>
+                              <PlateChip plate={p} />
+                            </li>
+                          ))}
+                        </ul>
+                      ) : '—'}
                     </td>
                     <td className="text-text-2 whitespace-nowrap">{formatDateTime(row.created_at)}</td>
                     <td className="mono">{isFinished(row) ? (row.total_vehicles ?? '—') : '—'}</td>

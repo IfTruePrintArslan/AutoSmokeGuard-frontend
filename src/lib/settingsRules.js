@@ -13,6 +13,8 @@ export const RULES = {
   // may be saved.
   confidence_threshold: { min: 0.05, max: 0.95, label: 'Confidence threshold' },
   smoke_mask_threshold: { min: 0.05, max: 0.95, label: 'Smoke mask threshold' },
+  // Mirrors PLATE_CONFIDENCE_MIN / MAX in the backend rules module.
+  plate_confidence_threshold: { min: 0.3, max: 0.99, label: 'Plate confidence threshold' },
   severity_low_max: { min: 0, max: 1, label: 'Severity: low max' },
   severity_moderate_max: { min: 0, max: 1, label: 'Severity: moderate max' },
 }

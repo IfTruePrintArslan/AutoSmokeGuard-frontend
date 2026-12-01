@@ -32,6 +32,8 @@ import Pagination from '../components/ui/Pagination'
 import StatusBadge from '../components/ui/StatusBadge'
 import PipelineSteps from '../components/analysis/PipelineSteps'
 import MediaPreview from '../components/analysis/MediaPreview'
+import IdentifiedVehicles from '../components/analysis/IdentifiedVehicles'
+import PlateCell from '../components/analysis/PlateCell'
 import { isFinished, stageLabel, pipelineStepIndex, describeFailure, LOAD_ERROR_MESSAGE } from '../lib/analysisStatus'
 import Spinner from '../components/ui/Spinner'
 import Skeleton from '../components/ui/Skeleton'
@@ -763,6 +765,10 @@ function AnalysisDetailView({ analysisId }) {
   /* ── Done — results view ── */
   const vehicles = asArray(detail.vehicles).filter((v) => typeof v === 'object')
   const smokeCount = vehicles.filter((v) => v.smoke).length
+  const identifiedVehicles = asArray(detail.identified_vehicles).filter((v) => v && typeof v === 'object')
+  const plateByIdentifiedId = new Map(identifiedVehicles.map((v) => [v.id, v.plate]))
+  const showPlateColumn = identifiedVehicles.length > 0
+  const reportStale = detail.report_stale === true && !!detail.report?.report_id
   const severityData = severityCountsToDistribution(detail.severity_counts)
   const severityTotal = severityData.reduce((sum, e) => sum + e.value, 0)
   const frames = asArray(detail.annotated_frames).filter((f) => typeof f === 'string')
@@ -835,6 +841,20 @@ function AnalysisDetailView({ analysisId }) {
         </div>
       </div>
 
+      {reportStale && (
+        <div
+          role="status"
+          aria-label="Report out of date"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[11px] border border-mod/40 bg-mod-bg px-[18px] py-3 text-[13px]"
+        >
+          <p>A plate was corrected after this report was generated, so the PDF is out of date.</p>
+          <button type="button" className="btn btn-pri" disabled={generating} onClick={handleGenerateReport}>
+            {generating && <Spinner size={14} />}
+            {generating ? 'Generating…' : 'Regenerate report'}
+          </button>
+        </div>
+      )}
+
       {/* Stat row */}
       <div className={`grid grid-cols-2 sm:grid-cols-3 gap-4 ${isImage ? 'xl:grid-cols-4' : mediaLength !== null ? 'xl:grid-cols-7' : 'xl:grid-cols-6'}`}>
         <div className="card py-4 px-[18px]">
@@ -875,6 +895,8 @@ function AnalysisDetailView({ analysisId }) {
         </div>
       </div>
 
+      <IdentifiedVehicles analysisId={analysisId} vehicles={identifiedVehicles} plateRun={detail.plate_run} />
+
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-4 items-start">
         {/* Detections table */}
         <div className="card overflow-hidden">
@@ -913,6 +935,7 @@ function AnalysisDetailView({ analysisId }) {
                 <tbody>
                   <tr>
                     <th>Vehicle</th>
+                    {showPlateColumn && <th>Plate</th>}
                     <th>Frame</th>
                     {!isImage && <th>Timestamp</th>}
                     <th>Confidence</th>
@@ -922,6 +945,9 @@ function AnalysisDetailView({ analysisId }) {
                   {pagedVehicles.map((v, i) => (
                     <tr key={v.vehicle_id ?? `${v.frame_number}-${pageStart + i}`}>
                       <td className="capitalize">{v.vehicle_type}</td>
+                      {showPlateColumn && <td>
+                        <PlateCell plate={plateByIdentifiedId.get(v.identified_vehicle_id)} />
+                      </td>}
                       <td className="mono">{v.frame_number}</td>
                       {!isImage && (
                         <td className="mono">{fmtFixed(v.timestamp_seconds, 1, 's')}</td>

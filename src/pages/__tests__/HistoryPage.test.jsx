@@ -5,6 +5,8 @@ import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import HistoryPage from '../HistoryPage'
+import { shouldShowOwner, ownerDisplayName } from '../../lib/plates'
+import authReducer from '../../features/auth/authSlice'
 import historyReducer, { setPage, setFilter } from '../../features/history/historySlice'
 import * as api from '../../lib/api'
 
@@ -413,7 +415,7 @@ describe('HistoryPage', () => {
     api.apiGet.mockResolvedValueOnce({ count: 1, page: 1, pages: 1, page_size: 10, results: [paginatedRow] })
     renderHistoryPage()
     await screen.findByText('clip.mp4')
-    const dateCell = screen.getAllByRole('cell')[1]
+    const dateCell = screen.getByText(/Jan 1, 2026|1 Jan 2026|01\/01\/2026/).closest('td')
     expect(dateCell.className).toMatch(/whitespace-nowrap/)
     expect(screen.getByRole('region', { name: /analysis history table/i }).className).toMatch(/td:last-child\]:sticky/)
   })
@@ -461,5 +463,112 @@ describe('HistoryPage', () => {
       await user.click(link.closest('li'))
       expect(screen.getByTestId('where')).toHaveTextContent('/analysis/a1')
     })
+  })
+})
+
+describe('HistoryPage plates and owner', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const authState = (full_name = 'Sam Officer') => ({
+    user: { user_id: 1, email: 's@x.com', full_name, role: 'user' }, access: 'a', refresh: 'r',
+    status: 'idle', error: null, fieldErrors: {}, bootstrapped: true,
+  })
+  const renderWithAuth = (full_name) => {
+    const store = configureStore({
+      reducer: { history: historyReducer, auth: authReducer },
+      preloadedState: { auth: authState(full_name) },
+    })
+    return render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/history']}><HistoryPage /></MemoryRouter>
+      </Provider>
+    )
+  }
+  const rows = (owner) => ({
+    count: 1, page: 1, pages: 1, page_size: 10,
+    results: [{
+      ...paginatedRow, owner,
+      plates: [
+        { display: 'LEA-1234', status: 'read', source: 'auto' },
+        { display: 'XYZ-77', status: 'uncertain', source: 'auto' },
+        { display: 'ABC-1', status: 'read', source: 'officer' },
+      ],
+    }],
+  })
+
+  it('shows each plate with a distinct status chip', async () => {
+    api.apiGet.mockResolvedValueOnce(rows('Sam Officer'))
+    renderWithAuth('Sam Officer')
+    expect(await screen.findByText('LEA-1234')).toBeInTheDocument()
+    expect(screen.getByText('XYZ-77')).toBeInTheDocument()
+    expect(screen.getByText('Read')).toBeInTheDocument()
+    expect(screen.getByText('Check')).toBeInTheDocument()
+    expect(screen.getByText('Corrected')).toBeInTheDocument()
+  })
+
+  it('hides the Owner column when every row belongs to the current user', async () => {
+    api.apiGet.mockResolvedValueOnce(rows('Sam Officer'))
+    renderWithAuth('Sam Officer')
+    await screen.findByText('LEA-1234')
+    expect(screen.queryByRole('columnheader', { name: 'Owner' })).not.toBeInTheDocument()
+  })
+
+  it('shows the Owner column when a row has a different owner', async () => {
+    api.apiGet.mockResolvedValueOnce(rows('Other Person'))
+    renderWithAuth('Sam Officer')
+    expect(await screen.findByRole('columnheader', { name: 'Owner' })).toBeInTheDocument()
+    expect(screen.getByText('Other Person')).toBeInTheDocument()
+  })
+
+  it('a deep link keeps its page after the debounce (plate and search)', async () => {
+    api.apiGet.mockResolvedValue({ count: 30, page: 2, pages: 3, page_size: 10, results: [paginatedRow] })
+    const store = configureStore({ reducer: { history: historyReducer, auth: authReducer }, preloadedState: { auth: authState() } })
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/history?plate=lea&search=clip&page=2']}><HistoryPage /></MemoryRouter>
+      </Provider>
+    )
+    await screen.findByText('clip.mp4')
+    await new Promise((r) => setTimeout(r, 450))
+    expect(store.getState().history.page).toBe(2)
+    expect(store.getState().history.filters.plate).toBe('lea')
+    expect(screen.getByLabelText('Plate')).toHaveValue('lea')
+  })
+
+  it('Clear filters empties the Plate input', async () => {
+    api.apiGet.mockResolvedValue(rows('Sam Officer'))
+    renderWithAuth('Sam Officer')
+    await screen.findByText('LEA-1234')
+    const plateBox = screen.getByLabelText('Plate')
+    await userEvent.type(plateBox, 'lea')
+    await userEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
+    expect(plateBox).toHaveValue('')
+  })
+
+  it('searching by plate sends the plate param', async () => {
+    api.apiGet.mockResolvedValue(rows('Sam Officer'))
+    renderWithAuth('Sam Officer')
+    await screen.findByText('LEA-1234')
+    await userEvent.type(screen.getByLabelText('Plate'), 'lea')
+    await waitFor(() => {
+      const paths = api.apiGet.mock.calls.map((c) => c[0])
+      expect(paths.some((p) => p.includes('plate=lea'))).toBe(true)
+    })
+  })
+})
+
+describe('owner comparison', () => {
+  it('uses full name, falling back to email when the name is blank', () => {
+    expect(ownerDisplayName({ full_name: 'Sam Officer', email: 's@x.com' })).toBe('Sam Officer')
+    expect(ownerDisplayName({ full_name: '  ', email: 's@x.com' })).toBe('s@x.com')
+    expect(ownerDisplayName(null)).toBe('')
+  })
+  it('hides Owner for my own rows, including a user with a blank full name', () => {
+    expect(shouldShowOwner([{ owner: 's@x.com' }], { full_name: '', email: 's@x.com' })).toBe(false)
+    expect(shouldShowOwner([{ owner: 'Sam Officer' }], { full_name: 'Sam Officer', email: 's@x.com' })).toBe(false)
+  })
+  it('shows Owner when another user owns a row', () => {
+    expect(shouldShowOwner([{ owner: 's@x.com' }, { owner: 'Alex Admin' }], { full_name: '', email: 's@x.com' })).toBe(true)
+    expect(shouldShowOwner([{ owner: '' }], { full_name: 'A', email: 'a@x.com' })).toBe(false)
   })
 })

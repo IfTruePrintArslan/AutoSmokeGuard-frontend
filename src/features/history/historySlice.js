@@ -15,6 +15,7 @@ const initialState = {
     date_from: '',
     date_to: '',
     search: '',
+    plate: '',
     ordering: '-created_at',
   },
   status: 'idle',
