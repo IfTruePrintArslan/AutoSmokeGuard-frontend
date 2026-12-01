@@ -33,7 +33,7 @@ import StatusBadge from '../components/ui/StatusBadge'
 import PipelineSteps from '../components/analysis/PipelineSteps'
 import MediaPreview from '../components/analysis/MediaPreview'
 import IdentifiedVehicles from '../components/analysis/IdentifiedVehicles'
-import PlateChip from '../components/analysis/PlateChip'
+import PlateCell from '../components/analysis/PlateCell'
 import { isFinished, stageLabel, pipelineStepIndex, describeFailure, LOAD_ERROR_MESSAGE } from '../lib/analysisStatus'
 import Spinner from '../components/ui/Spinner'
 import Skeleton from '../components/ui/Skeleton'
@@ -946,12 +946,7 @@ function AnalysisDetailView({ analysisId }) {
                     <tr key={v.vehicle_id ?? `${v.frame_number}-${pageStart + i}`}>
                       <td className="capitalize">{v.vehicle_type}</td>
                       {showPlateColumn && <td>
-                        {plateByIdentifiedId.get(v.identified_vehicle_id) ? (
-                          <span className="inline-flex flex-col items-start gap-1 whitespace-nowrap">
-                            <span className="mono">{plateByIdentifiedId.get(v.identified_vehicle_id).display || '—'}</span>
-                            <PlateChip plate={plateByIdentifiedId.get(v.identified_vehicle_id)} />
-                          </span>
-                        ) : '—'}
+                        <PlateCell plate={plateByIdentifiedId.get(v.identified_vehicle_id)} />
                       </td>}
                       <td className="mono">{v.frame_number}</td>
                       {!isImage && (

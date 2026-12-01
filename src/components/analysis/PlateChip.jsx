@@ -1,4 +1,4 @@
-import { plateChipLabel } from '../../lib/plates'
+import { isPlateChecked, plateChipLabel } from '../../lib/plates'
 
 // Status chip for one number plate. Always carries a text label (never colour
 // alone), and "Check" (uncertain) differs from "Read" in wording AND style:
@@ -13,6 +13,8 @@ function chipStyle(plate) {
 }
 
 export default function PlateChip({ plate }) {
+  // Not checked: no chip. Callers show "—" (see PlateCell).
+  if (!isPlateChecked(plate)) return null
   const { cls, dot } = chipStyle(plate)
   return (
     <span className={`sev ${cls}`}>

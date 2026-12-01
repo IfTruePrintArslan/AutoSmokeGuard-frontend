@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider, useSelector } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
@@ -125,7 +125,8 @@ describe('IdentifiedVehicles', () => {
   it('empty input turns Save into "Use automatic reading" and sends an empty string', async () => {
     const user = userEvent.setup()
     api.apiPatch.mockResolvedValueOnce(iv('iv1'))
-    renderIt()
+    const corrected = iv('iv1', { plate: plate({ display: 'LEB-9999', text: 'LEB9999', source: 'officer' }) })
+    renderIt({ vehicles: [corrected] })
     await user.click(screen.getByRole('button', { name: /edit plate.*truck/i }))
     await user.clear(screen.getByRole('textbox', { name: /plate.*truck/i }))
     await user.click(screen.getByRole('button', { name: 'Use automatic reading' }))
@@ -141,5 +142,73 @@ describe('IdentifiedVehicles', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: /edit plate.*truck/i })).toHaveFocus())
     expect(within(screen.getAllByRole('listitem')[0]).getByText('Read')).toBeInTheDocument()
+  })
+
+  it('numbers vehicles within their own type', () => {
+    const t2 = iv('iv4', { track_index: 3, vehicle_type: 'truck', plate: plate({ display: 'TRK-2', text: 'TRK2' }) })
+    renderIt({ vehicles: [smoky, smokyUncertain, t2] })
+    expect(screen.getByRole('button', { name: 'Edit plate for truck 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit plate for bus 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit plate for truck 2' })).toBeInTheDocument()
+  })
+
+  it('a skipped plate shows a dash, never "No plate found"', () => {
+    const skipped = iv('iv5', { plate: plate({ status: 'skipped', display: '', text: '' }) })
+    renderIt({ vehicles: [skipped] })
+    expect(screen.queryByText('No plate found')).not.toBeInTheDocument()
+    expect(screen.getByText('Plate not checked')).toBeInTheDocument()
+  })
+
+  it('does not close on Escape while a save is in flight', async () => {
+    const user = userEvent.setup()
+    let resolve
+    api.apiPatch.mockReturnValueOnce(new Promise((r) => { resolve = r }))
+    renderIt()
+    await user.click(screen.getByRole('button', { name: /edit plate.*truck/i }))
+    const input = screen.getByRole('textbox')
+    await user.clear(input)
+    await user.type(input, 'LEB-9999')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('textbox')).toBeInTheDocument()
+    resolve(iv('iv1', { plate: plate({ display: 'LEB-9999', text: 'LEB9999', source: 'officer' }) }))
+    await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument())
+  })
+
+  it('skips the PATCH when nothing would change (auto plate, "Use automatic reading")', async () => {
+    const user = userEvent.setup()
+    renderIt()
+    await user.click(screen.getByRole('button', { name: /edit plate.*truck/i }))
+    await user.clear(screen.getByRole('textbox'))
+    await user.click(screen.getByRole('button', { name: 'Use automatic reading' }))
+    expect(api.apiPatch).not.toHaveBeenCalled()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('skips the PATCH when an already corrected plate is saved unchanged', async () => {
+    const user = userEvent.setup()
+    const corrected = iv('iv1', { plate: plate({ display: 'LEB-9999', text: 'LEB9999', source: 'officer' }) })
+    renderIt({ vehicles: [corrected] })
+    await user.click(screen.getByRole('button', { name: /edit plate.*truck/i }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(api.apiPatch).not.toHaveBeenCalled()
+  })
+
+  it('reverting a corrected plate does send the PATCH', async () => {
+    const user = userEvent.setup()
+    api.apiPatch.mockResolvedValueOnce(iv('iv1'))
+    const corrected = iv('iv1', { plate: plate({ display: 'LEB-9999', text: 'LEB9999', source: 'officer' }) })
+    renderIt({ vehicles: [corrected] })
+    await user.click(screen.getByRole('button', { name: /edit plate.*truck/i }))
+    await user.clear(screen.getByRole('textbox'))
+    await user.click(screen.getByRole('button', { name: 'Use automatic reading' }))
+    await waitFor(() => expect(api.apiPatch).toHaveBeenCalledWith(expect.any(String), { plate_text: '' }))
+  })
+
+  it('shows a "No image" placeholder when a crop fails to load', () => {
+    const withImg = iv('iv6', { crop: '/media/gone.jpg' })
+    renderIt({ vehicles: [withImg] })
+    fireEvent.error(screen.getByRole('img', { name: /crop/i }))
+    expect(screen.getByText('No image')).toBeInTheDocument()
   })
 })

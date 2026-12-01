@@ -520,6 +520,31 @@ describe('HistoryPage plates and owner', () => {
     expect(screen.getByText('Other Person')).toBeInTheDocument()
   })
 
+  it('a deep link keeps its page after the debounce (plate and search)', async () => {
+    api.apiGet.mockResolvedValue({ count: 30, page: 2, pages: 3, page_size: 10, results: [paginatedRow] })
+    const store = configureStore({ reducer: { history: historyReducer, auth: authReducer }, preloadedState: { auth: authState() } })
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/history?plate=lea&search=clip&page=2']}><HistoryPage /></MemoryRouter>
+      </Provider>
+    )
+    await screen.findByText('clip.mp4')
+    await new Promise((r) => setTimeout(r, 450))
+    expect(store.getState().history.page).toBe(2)
+    expect(store.getState().history.filters.plate).toBe('lea')
+    expect(screen.getByLabelText('Plate')).toHaveValue('lea')
+  })
+
+  it('Clear filters empties the Plate input', async () => {
+    api.apiGet.mockResolvedValue(rows('Sam Officer'))
+    renderWithAuth('Sam Officer')
+    await screen.findByText('LEA-1234')
+    const plateBox = screen.getByLabelText('Plate')
+    await userEvent.type(plateBox, 'lea')
+    await userEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
+    expect(plateBox).toHaveValue('')
+  })
+
   it('searching by plate sends the plate param', async () => {
     api.apiGet.mockResolvedValue(rows('Sam Officer'))
     renderWithAuth('Sam Officer')

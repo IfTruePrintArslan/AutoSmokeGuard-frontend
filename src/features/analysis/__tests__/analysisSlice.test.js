@@ -556,4 +556,14 @@ describe('plate correction state', () => {
     const regen = reducer(stale, generateReport.fulfilled({ analysis_id: 'a1', report: { report_id: 'r2', generated_at: 't' } }, 'rid', 'a1'))
     expect(regen.detail.byId.a1.report_stale).toBe(false)
   })
+
+  it('does not mark stale when the returned plate is unchanged', () => {
+    const base = withDetail({ report_id: 'r1' })
+    const same = base.detail.byId.a1.identified_vehicles[0]
+    const next = reducer(
+      { ...base, detail: { ...base.detail, byId: { a1: { ...base.detail.byId.a1, identified_vehicles: [{ ...same, plate: { text: 'A1', year: null, source: 'officer', display: 'A-1' } }] } } } },
+      fulfilled({ id: 'iv1', plate: { text: 'A1', year: null, source: 'officer', display: 'A-1' } })
+    )
+    expect(next.detail.byId.a1.report_stale).toBe(false)
+  })
 })

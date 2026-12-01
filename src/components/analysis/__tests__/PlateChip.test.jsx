@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import PlateChip from '../PlateChip'
+import PlateCell from '../PlateCell'
 import { plateChipLabel } from '../../../lib/plates'
 
 describe('PlateChip', () => {
@@ -24,8 +25,27 @@ describe('PlateChip', () => {
     expect(a.firstChild.className).not.toBe(b.firstChild.className)
   })
 
-  it('falls back to "No plate found" without a plate', () => {
-    render(<PlateChip plate={null} />)
-    expect(screen.getByText('No plate found')).toBeInTheDocument()
+  it.each([null, { status: 'skipped', source: 'auto' }, { status: 'mystery', source: 'auto' }, {}])(
+    'renders no chip when the plate was not checked (%j)',
+    (plate) => {
+      const { container } = render(<PlateChip plate={plate} />)
+      expect(container).toBeEmptyDOMElement()
+      expect(plateChipLabel(plate)).toBe('')
+      expect(screen.queryByText('No plate found')).not.toBeInTheDocument()
+    }
+  )
+})
+
+describe('PlateCell', () => {
+  it('shows a plain dash with a screen-reader note for a skipped plate', () => {
+    render(<PlateCell plate={{ status: 'skipped', source: 'auto', display: '' }} />)
+    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.getByText('Plate not checked')).toBeInTheDocument()
+    expect(screen.queryByText(/No plate found|Read|Check/)).not.toBeInTheDocument()
+  })
+  it('shows plate and chip when checked', () => {
+    render(<PlateCell plate={{ status: 'read', source: 'auto', display: 'LEA-1234' }} />)
+    expect(screen.getByText('LEA-1234')).toBeInTheDocument()
+    expect(screen.getByText('Read')).toBeInTheDocument()
   })
 })

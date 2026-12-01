@@ -128,6 +128,9 @@ export default function HistoryPage() {
 
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '')
   const [plateInput, setPlateInput] = useState(() => searchParams.get('plate') || '')
+  // Latest filters for the debounce timers: a deep link's URL value reaches the
+  // store after the timer was armed, and a stale compare would reset the page.
+  const filtersRef = useRef(filters)
   const currentUser = useSelector((s) => s.auth?.user)
   const showOwner = shouldShowOwner(items, currentUser)
   const [deleteTarget, setDeleteTarget] = useState(null)
@@ -138,6 +141,7 @@ export default function HistoryPage() {
   const writtenUrlsRef = useRef(new Set())
   const urlString = searchParams.toString()
   const stateUrl = toUrlString({ filters, page, pageSize })
+  useEffect(() => { filtersRef.current = filters })
 
   // URL -> state. Runs on mount (deep link / reload) and whenever the URL
   // changes without the state having caused it (browser Back/Forward). All
@@ -184,7 +188,7 @@ export default function HistoryPage() {
 
   useEffect(() => {
     const id = setTimeout(() => {
-      if (plateInput !== filters.plate) dispatch(setFilter({ key: 'plate', value: plateInput }))
+      if (plateInput !== filtersRef.current.plate) dispatch(setFilter({ key: 'plate', value: plateInput }))
     }, 300)
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,7 +197,7 @@ export default function HistoryPage() {
   // Debounced (300ms) search box -> filters.search
   useEffect(() => {
     const id = setTimeout(() => {
-      if (searchInput !== filters.search) dispatch(setFilter({ key: 'search', value: searchInput }))
+      if (searchInput !== filtersRef.current.search) dispatch(setFilter({ key: 'search', value: searchInput }))
     }, 300)
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps

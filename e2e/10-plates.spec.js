@@ -1,8 +1,10 @@
 import { test, expect } from './fixtures.js'
 import process from 'node:process'
 
-// Number-plate UI against a fully MOCKED API: no backend, no seeded data. Every
-// /api call is answered here, so this spec is deterministic and exercises the
+// Number-plate UI against a MOCKED API: every /api call is answered here, so no
+// seeded data is needed. NOTE: the default Playwright config's globalSetup still
+// logs into a real backend, so one must be running (or use a config without
+// globalSetup). The spec is deterministic and exercises the
 // results list, the inline correction (including a server 400), the stale-report
 // banner and the History plate search / Owner column.
 //
@@ -37,12 +39,12 @@ function detail() {
     severity_counts: { low: 0, moderate: 0, high: 2 }, preview_url: null,
     report: { report_id: 'r1', generated_at: '2026-01-01T00:06:00Z' }, report_status: 'ready',
     settings_snapshot: { frame_sample_rate: 5 }, frames_processed: 10, error_message: '', annotated_frames: [],
-    vehicles: [detection(), detection({ vehicle_id: 'd2', identified_vehicle_id: 'iv2', vehicle_type: 'bus', frame_number: 30 })],
+    vehicles: [detection(), detection({ vehicle_id: 'd2', identified_vehicle_id: 'iv2', vehicle_type: 'bus', frame_number: 30 }), detection({ vehicle_id: 'd3', identified_vehicle_id: 'iv3', vehicle_type: 'car', frame_number: 44, smoke: null })],
     segmenter_mode: 'unet', device: 'cpu',
     identified_vehicles: [
       { id: 'iv1', track_index: 0, vehicle_type: 'truck', detections: 4, has_smoke: true, crop: null, plate: plate({ text: 'LEA1234', display: 'LEA-1234' }) },
       { id: 'iv2', track_index: 1, vehicle_type: 'bus', detections: 2, has_smoke: true, crop: null, plate: plate({ text: 'XYZ77', display: 'XYZ-77', status: 'uncertain', confidence: 0.4 }) },
-      { id: 'iv3', track_index: 2, vehicle_type: 'car', detections: 1, has_smoke: false, crop: null, plate: plate({ text: 'CLEAN1', display: 'CLEAN-1' }) },
+      { id: 'iv3', track_index: 2, vehicle_type: 'car', detections: 1, has_smoke: false, crop: null, plate: plate({ status: 'skipped', source: 'auto' }) },
     ],
     plate_run: { status: 'ran', reason: '', counts: {} },
     report_stale: false,
@@ -99,7 +101,15 @@ test.describe('Number plates (mocked API)', () => {
 
     const list = page.getByRole('list', { name: 'Identified vehicles' })
     await expect(list.getByRole('listitem')).toHaveCount(2)
-    await expect(page.getByText('CLEAN-1')).toHaveCount(0)
+    await expect(page.getByText('No plate found')).toHaveCount(0)
+    // The non-smoking car was never checked: its row shows a dash, not a chip.
+    const carRow = page.getByRole('row').filter({ hasText: 'Car' })
+    await expect(carRow).toContainText('—')
+    await expect(carRow).toContainText('Plate not checked')
+    if (process.env.PLATE_SHOTS_DIR) {
+      await page.locator('.card', { has: page.getByRole('heading', { name: 'Detections' }) }).first()
+        .screenshot({ path: `${process.env.PLATE_SHOTS_DIR}/5-skipped-vehicle-dash.png` })
+    }
     await expect(list.getByText('Read', { exact: true })).toBeVisible()
     await expect(list.getByText('Check', { exact: true })).toBeVisible()
     await shot(page, '1-results-plate-list')

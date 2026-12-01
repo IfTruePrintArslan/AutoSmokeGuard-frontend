@@ -3,6 +3,7 @@ import { useDispatch } from 'react-redux'
 import { patchPlate } from '../../features/analysis/analysisSlice'
 import { mediaUrl } from '../../lib/api'
 import PlateChip from './PlateChip'
+import { isPlateChecked, normalisePlate } from '../../lib/plates'
 
 const RUN_NOTES = {
   off: 'Plate reading was switched off for this analysis.',
@@ -13,6 +14,20 @@ const GENERIC_ERROR = "Couldn't save the plate. Please try again."
 
 function capitalise(s) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Vehicle'
+}
+
+// An image that may have a stale signed URL: on error show a placeholder
+// instead of a broken-image icon.
+function Thumb({ src, alt, className }) {
+  const [failed, setFailed] = useState(false)
+  if (!src || failed) {
+    return (
+      <div className={`${className} flex items-center justify-center text-[10px] text-muted text-center`} role="img" aria-label={src ? `${alt} unavailable` : undefined} aria-hidden={src ? undefined : 'true'}>
+        {src ? 'No image' : null}
+      </div>
+    )
+  }
+  return <img src={mediaUrl(src)} alt={alt} className={`${className} object-cover`} onError={() => setFailed(true)} />
 }
 
 function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, editButtonRef }) {
@@ -39,9 +54,18 @@ function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, edit
   const save = async (e) => {
     e?.preventDefault()
     if (saving) return
+    const next = value.trim()
+    // Nothing would change: don't hit the server or mark the report stale.
+    const unchanged = next === ''
+      ? plate?.source !== 'officer'
+      : plate?.source === 'officer' && normalisePlate(next) === normalisePlate(plate.text || plate.display)
+    if (unchanged) {
+      onClose()
+      return
+    }
     setSaving(true)
     setError('')
-    const result = await dispatch(patchPlate({ analysisId, id: vehicle.id, plateText: value.trim() }))
+    const result = await dispatch(patchPlate({ analysisId, id: vehicle.id, plateText: next }))
     setSaving(false)
     if (patchPlate.fulfilled.match(result)) {
       onClose()
@@ -55,11 +79,7 @@ function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, edit
 
   return (
     <li className="flex flex-wrap items-start gap-3 px-[18px] py-3.5 border-t border-line first:border-t-0">
-      {vehicle.crop ? (
-        <img src={mediaUrl(vehicle.crop)} alt={`${label} crop`} className="w-16 h-12 rounded-[7px] border border-line-2 object-cover bg-bg-2 shrink-0" />
-      ) : (
-        <div className="w-16 h-12 rounded-[7px] border border-line-2 bg-bg-2 shrink-0" aria-hidden="true" />
-      )}
+      <Thumb src={vehicle.crop} alt={`${label} crop`} className="w-16 h-12 rounded-[7px] border border-line-2 bg-bg-2 shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="text-[12px] text-text-2">
           {label}
@@ -74,7 +94,7 @@ function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, edit
                 ref={inputRef}
                 value={value}
                 onChange={(e) => { setValue(e.target.value); if (error) setError('') }}
-                onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onClose() } }}
+                onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (!saving) onClose() } }}
                 aria-invalid={error ? 'true' : undefined}
                 aria-describedby={error ? errorId : undefined}
                 autoComplete="off"
@@ -90,8 +110,17 @@ function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, edit
           </form>
         ) : (
           <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <span className="mono text-[15px] font-semibold tracking-[0.02em]">{plate?.display || '—'}</span>
-            <PlateChip plate={plate} />
+            {isPlateChecked(plate) ? (
+              <>
+                <span className="mono text-[15px] font-semibold tracking-[0.02em]">{plate?.display || '—'}</span>
+                <PlateChip plate={plate} />
+              </>
+            ) : (
+              <span className="text-[15px] text-muted">
+                <span aria-hidden="true">—</span>
+                <span className="sr-only">Plate not checked</span>
+              </span>
+            )}
             {plate?.year ? <span className="text-[11.5px] text-text-2">Year {plate.year}</span> : null}
             {plate?.source === 'officer' && plate.corrected_by ? (
               <span className="text-[11px] text-muted">by {plate.corrected_by}</span>
@@ -100,7 +129,7 @@ function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, edit
         )}
       </div>
       {plate?.image && !editing && (
-        <img src={mediaUrl(plate.image)} alt={`Plate image for ${label.toLowerCase()}`} className="h-10 max-w-[120px] rounded-[6px] border border-line-2 object-contain bg-bg-2 shrink-0" />
+        <Thumb src={plate.image} alt={`Plate image for ${label.toLowerCase()}`} className="h-10 w-[120px] rounded-[6px] border border-line-2 bg-bg-2 shrink-0" />
       )}
       {!editing && (
         <button ref={editButtonRef} type="button" className="btn btn-ghost" aria-label={`Edit plate for ${label.toLowerCase()}`} onClick={startEdit}>
@@ -130,6 +159,12 @@ export default function IdentifiedVehicles({ analysisId, vehicles, plateRun }) {
   const status = plateRun?.status || ''
   const smoking = (Array.isArray(vehicles) ? vehicles : []).filter((v) => v && v.has_smoke)
   const note = RUN_NOTES[status]
+  // "Truck 1", "Truck 2", "Bus 1": numbered within each vehicle type.
+  const perType = {}
+  const numberOf = new Map(smoking.map((v) => {
+    perType[v.vehicle_type] = (perType[v.vehicle_type] || 0) + 1
+    return [v.id, perType[v.vehicle_type]]
+  }))
 
   let body
   if (status === '') {
@@ -152,12 +187,12 @@ export default function IdentifiedVehicles({ analysisId, vehicles, plateRun }) {
   } else {
     body = (
       <ul aria-label="Identified vehicles">
-        {smoking.map((v, i) => (
+        {smoking.map((v) => (
           <VehicleRow
             key={v.id}
             analysisId={analysisId}
             vehicle={v}
-            label={`${capitalise(v.vehicle_type)} ${i + 1}`}
+            label={`${capitalise(v.vehicle_type)} ${numberOf.get(v.id)}`}
             editing={editingId === v.id}
             onEdit={() => setEditingId(v.id)}
             onClose={() => { setEditingId(null); setFocusId(v.id) }}

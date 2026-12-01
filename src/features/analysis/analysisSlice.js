@@ -449,8 +449,12 @@ const analysisSlice = createSlice({
         const updated = action.payload
         if (!detail || !updated || typeof updated !== 'object') return
         const list = Array.isArray(detail.identified_vehicles) ? detail.identified_vehicles : []
+        const before = list.find((v) => v.id === updated.id)?.plate
         detail.identified_vehicles = list.map((v) => (v.id === updated.id ? updated : v))
-        if (detail.report?.report_id) detail.report_stale = true
+        // Only an effective change makes the PDF stale.
+        const p = updated.plate
+        const changed = !before || before.text !== p?.text || before.year !== p?.year || before.source !== p?.source
+        if (changed && detail.report?.report_id) detail.report_stale = true
       })
 
       // deleteAnalysis
