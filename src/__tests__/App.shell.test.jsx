@@ -53,6 +53,16 @@ describe('404 route (UX-15)', () => {
   })
 })
 
+describe('desktop scrolling', () => {
+  // The shell is h-screen + overflow-hidden on desktop, so <main> is the only
+  // thing that can scroll. Exact class tokens: a missing space disables both.
+  it('makes the main landmark the scroll container', async () => {
+    renderAt('/nope', USER)
+    await screen.findByRole('heading', { name: 'Page not found' })
+    expect(document.querySelector('main#main')).toHaveClass('outline-none', 'min-[769px]:overflow-auto')
+  })
+})
+
 describe('skip link (UX-9)', () => {
   it('is the first focusable element and targets the main landmark', async () => {
     renderAt('/nope', USER)

@@ -60,7 +60,7 @@ export default function AppLayout({ children, label }) {
         <Topbar label={pageLabel} />
 
         {/* Content area — scrollable on desktop, grows naturally on mobile */}
-        <main id="main" tabIndex={-1} className="flex-1 outline-nonemin-[769px]:overflow-auto p-4 sm:p-5 min-[769px]:px-7 min-[769px]:py-6">
+        <main id="main" tabIndex={-1} className="flex-1 outline-none min-[769px]:overflow-auto p-4 sm:p-5 min-[769px]:px-7 min-[769px]:py-6">
           {children ?? <Outlet />}
         </main>
       </div>
