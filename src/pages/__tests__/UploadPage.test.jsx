@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
-import { MemoryRouter, Routes, Route, useParams } from 'react-router-dom'
+import { MemoryRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom'
 import UploadPage from '../UploadPage'
 import analysisReducer from '../../features/analysis/analysisSlice'
 import uploadReducer from '../../features/upload/uploadSlice'
@@ -367,3 +367,91 @@ describe('UploadPage dropzone copy by pointer type (UX-22)', () => {
     expect(screen.getByRole('heading', { name: 'Drag & drop traffic media' })).toBeInTheDocument()
   })
 })
+
+describe('starting analyses does not restart files already started', () => {
+  const ready = (n) => ({ id: `c${n}`, media_id: `m${n}`, name: `f${n}.mp4`, size: n, status: 'uploaded', progress: 100 })
+  const startedMedia = () => api.apiPost.mock.calls.map(([, body]) => body.media_id)
+  const queued = (store) => store.getState().upload.items.map((i) => i.media_id)
+  const start = () => fireEvent.click(screen.getByRole('button', { name: 'Start analysis' }))
+  const accept = (body) => Promise.resolve({ job_id: `a-${body.media_id}`, analysis_id: `a-${body.media_id}`, status: 'queued' })
+
+  function renderQueue(count) {
+    const store = configureStore({
+      reducer: { analysis: analysisReducer, upload: uploadReducer, settings: settingsReducer, ui: uiReducer },
+      preloadedState: { upload: { items: Array.from({ length: count }, (_, i) => ready(i + 1)) } },
+    })
+    function Result() {
+      const { analysisId } = useParams()
+      const navigate = useNavigate()
+      return <button onClick={() => navigate('/upload')}>{analysisId ? `RESULT ${analysisId}` : 'LIST'}</button>
+    }
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={['/upload']}>
+          <Routes>
+            <Route path="/upload" element={<UploadPage />} />
+            <Route path="/analysis/:analysisId" element={<Result />} />
+            <Route path="/analysis" element={<Result />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>
+    )
+    return store
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.apiPost.mockImplementation((path, body) => accept(body))
+  })
+
+  it('takes one started file out of the queue and opens its result', async () => {
+    const store = renderQueue(1)
+    start()
+    expect(await screen.findByText('RESULT a-m1')).toBeInTheDocument()
+    expect(queued(store)).toEqual([])
+  })
+
+  it('takes several started files out of the queue', async () => {
+    const store = renderQueue(3)
+    start()
+    expect(await screen.findByText('LIST')).toBeInTheDocument()
+    expect(queued(store)).toEqual([])
+  })
+
+  it('keeps only the file that failed, so it can be retried', async () => {
+    api.apiPost.mockImplementation((path, body) =>
+      body.media_id === 'm2' ? Promise.reject(new api.ApiError({ status: 500, detail: 'boom' })) : accept(body))
+    const store = renderQueue(3)
+    start()
+    expect(await screen.findByText('LIST')).toBeInTheDocument()
+    expect(queued(store)).toEqual(['m2'])
+  })
+
+  it('keeps the file when the only start fails', async () => {
+    api.apiPost.mockRejectedValue(new api.ApiError({ status: 500, detail: 'boom' }))
+    const store = renderQueue(1)
+    start()
+    await waitFor(() => expect(store.getState().ui.toasts).toHaveLength(1))
+    expect(queued(store)).toEqual(['m1'])
+  })
+
+  it('takes out a file that is already being analyzed', async () => {
+    api.apiPost.mockRejectedValue(inProgress409('running-1'))
+    const store = renderQueue(1)
+    start()
+    expect(await screen.findByText('RESULT running-1')).toBeInTheDocument()
+    expect(queued(store)).toEqual([])
+  })
+
+  it('opens the new result after going back and adding another file', async () => {
+    const store = renderQueue(1)
+    start()
+    fireEvent.click(await screen.findByText('RESULT a-m1'))
+    act(() => { store.dispatch({ type: 'upload/addFiles', payload: [ready(2)] }) })
+    api.apiPost.mockClear()
+    start()
+    expect(await screen.findByText('RESULT a-m2')).toBeInTheDocument()
+    expect(startedMedia()).toEqual(['m2'])
+  })
+})
+

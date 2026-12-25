@@ -13,7 +13,7 @@ import { Switch } from '../components/ui/switch'
 import Spinner from '../components/ui/Spinner'
 import UploadQueue from '../components/UploadQueue'
 import { setSetting, resetSettings, resolveDisplaySettings, startAnalysis } from '../features/analysis/analysisSlice'
-import { addFiles as addFilesAction, uploadFile } from '../features/upload/uploadSlice'
+import { addFiles as addFilesAction, uploadFile, removeFile } from '../features/upload/uploadSlice'
 import { fetchSettings } from '../features/settings/settingsSlice'
 import { pushToast } from '../features/ui/uiSlice'
 import useMediaQuery from '../hooks/useMediaQuery'
@@ -251,7 +251,16 @@ export default function UploadPage() {
     setStarting(true)
     try {
       const results = await Promise.all(
-        uploadedItems.map((item) => dispatch(startAnalysis({ media_id: item.media_id, settings })))
+        uploadedItems.map(async (item) => {
+          const result = await dispatch(startAnalysis({ media_id: item.media_id, settings }))
+          // A file with a run leaves the queue, so the next Start cannot run
+          // it again. One that failed to start stays for a retry.
+          if (startAnalysis.fulfilled.match(result) || result.payload?.code === 'analysis_in_progress') {
+            if (item.previewUrl) URL.revokeObjectURL(item.previewUrl)
+            dispatch(removeFile(item.id))
+          }
+          return result
+        })
       )
       // A 409 analysis_in_progress is not a failure: the media already has a
       // run in flight, and the body names it. Treat it as started elsewhere.
