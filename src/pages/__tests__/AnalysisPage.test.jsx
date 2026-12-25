@@ -1110,3 +1110,66 @@ describe('AnalysisPage plate reading', () => {
     for (const row of screen.getAllByRole('row').slice(1)) expect(row).toHaveTextContent('Plate not checked')
   })
 })
+
+describe('original video playback on a result', () => {
+  const show = async (detail) => {
+    api.apiGet.mockImplementation((path) =>
+      Promise.resolve(path.includes('/api/status/') ? { job_id: 'a1', analysis_id: 'a1', status: 'done', progress: 100 } : detail))
+    const utils = renderAnalysisDetail('a1')
+    await screen.findByRole('heading', { name: 'Detections' })
+    return utils
+  }
+  const video = () => document.querySelector('video')
+  const openVideo = () => fireEvent.click(screen.getByRole('button', { name: 'Original video' }))
+  const fallback = /cannot be played in this browser/i
+
+  beforeEach(() => vi.clearAllMocks())
+
+  it('plays the upload with native controls, labelled as unmarked, and never autoplays', async () => {
+    await show(doneDetailWithFrames)
+    expect(video()).toBeNull()
+    openVideo()
+    expect(video()).toHaveAttribute('src', expect.stringContaining('/media/x.mp4'))
+    expect(video().controls).toBe(true)
+    expect(video().autoplay).toBe(false)
+    expect(screen.getByText(/as uploaded, without smoke marks/i)).toBeInTheDocument()
+  })
+
+  it('is not offered for a still image', async () => {
+    await show({ ...doneDetailWithFrames, media: { ...doneDetail.media, media_type: 'image' } })
+    expect(screen.queryByRole('button', { name: 'Original video' })).not.toBeInTheDocument()
+  })
+
+  it('says so when the browser cannot play the file, and the frames keep working', async () => {
+    await show(doneDetailWithFrames)
+    openVideo()
+    fireEvent.error(video())
+    expect(screen.getByText(fallback)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Marked-up frame' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open annotated frame viewer' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('refetches once when the link fails and plays the freshly signed one', async () => {
+    let url = '/media/x.mp4?exp=1'
+    api.apiGet.mockImplementation((path) =>
+      Promise.resolve(path.includes('/api/status/')
+        ? { job_id: 'a1', analysis_id: 'a1', status: 'done', progress: 100 }
+        : { ...doneDetail, media: { ...doneDetail.media, url } }))
+    renderAnalysisDetail('a1')
+    await screen.findByRole('heading', { name: 'Detections' })
+    openVideo()
+    url = '/media/x.mp4?exp=2'
+    fireEvent.error(video())
+    await waitFor(() => expect(video()).toHaveAttribute('src', expect.stringContaining('exp=2')))
+  })
+
+  it('seeks to a detection time when it is clicked', async () => {
+    await show(doneDetailWithFrames)
+    fireEvent.click(screen.getByRole('button', { name: 'Play the original video from 1.2s' }))
+    expect(video()).not.toBeNull()
+    Object.defineProperty(video(), 'videoWidth', { value: 640 })
+    fireEvent.loadedMetadata(video())
+    expect(video().currentTime).toBe(1.2)
+  })
+})

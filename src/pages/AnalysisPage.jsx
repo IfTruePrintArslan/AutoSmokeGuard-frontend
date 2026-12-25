@@ -32,6 +32,7 @@ import Pagination from '../components/ui/Pagination'
 import StatusBadge from '../components/ui/StatusBadge'
 import PipelineSteps from '../components/analysis/PipelineSteps'
 import MediaPreview from '../components/analysis/MediaPreview'
+import ResultMedia from '../components/analysis/ResultMedia'
 import IdentifiedVehicles from '../components/analysis/IdentifiedVehicles'
 import PlateCell from '../components/analysis/PlateCell'
 import { isFinished, stageLabel, pipelineStepIndex, describeFailure, LOAD_ERROR_MESSAGE } from '../lib/analysisStatus'
@@ -368,6 +369,8 @@ function AnalysisDetailView({ analysisId }) {
   const [tablePage, setTablePage] = useState(1)
   const [tablePageSize, setTablePageSize] = useState(25)
   const [severityFilter, setSeverityFilter] = useState('all')
+  // A detection time picked in the table; a new object each click.
+  const [seek, setSeek] = useState(null)
 
   const detailById = useSelector((s) => s.analysis.detail.byId)
   const detailStatus = useSelector((s) => s.analysis.detail.status)
@@ -820,24 +823,26 @@ function AnalysisDetailView({ analysisId }) {
           </div>
         </div>
         <div className="p-[18px]">
-          {detail.preview_url ? (
-            <button
-              type="button"
-              className="block w-full p-0 border-none bg-transparent cursor-zoom-in"
-              onClick={() => { setLightboxIndex(0); setLightboxOpen(true) }}
-              disabled={!frames.length}
-              aria-label="Open annotated frame viewer"
-            >
-              <img
-                src={mediaUrl(detail.preview_url)}
-                onError={() => onMediaError(detail.preview_url)}
-                alt={`Annotated preview of ${detail.media?.filename}`}
-                className="w-full max-h-[420px] object-contain rounded-[10px] border border-line-2 bg-bg-2"
-              />
-            </button>
-          ) : (
-            <div className="thumb w-full h-[220px]" style={{ width: '100%', height: 220 }} />
-          )}
+          <ResultMedia media={detail.media} seek={seek} onMediaError={onMediaError}>
+            {detail.preview_url ? (
+              <button
+                type="button"
+                className="block w-full p-0 border-none bg-transparent cursor-zoom-in"
+                onClick={() => { setLightboxIndex(0); setLightboxOpen(true) }}
+                disabled={!frames.length}
+                aria-label="Open annotated frame viewer"
+              >
+                <img
+                  src={mediaUrl(detail.preview_url)}
+                  onError={() => onMediaError(detail.preview_url)}
+                  alt={`Annotated preview of ${detail.media?.filename}`}
+                  className="w-full max-h-[420px] object-contain rounded-[10px] border border-line-2 bg-bg-2"
+                />
+              </button>
+            ) : (
+              <div className="thumb w-full h-[220px]" style={{ width: '100%', height: 220 }} />
+            )}
+          </ResultMedia>
         </div>
       </div>
 
@@ -950,7 +955,20 @@ function AnalysisDetailView({ analysisId }) {
                       </td>}
                       <td className="mono">{v.frame_number}</td>
                       {!isImage && (
-                        <td className="mono">{fmtFixed(v.timestamp_seconds, 1, 's')}</td>
+                        <td className="mono">
+                          {detail.media?.url && Number.isFinite(v.timestamp_seconds) ? (
+                            <button
+                              type="button"
+                              className="mono bg-transparent border-none p-0 min-h-[24px] max-md:min-h-[44px] text-text underline underline-offset-2 cursor-pointer"
+                              aria-label={`Play the original video from ${fmtFixed(v.timestamp_seconds, 1, 's')}`}
+                              onClick={() => setSeek({ time: v.timestamp_seconds })}
+                            >
+                              {fmtFixed(v.timestamp_seconds, 1, 's')}
+                            </button>
+                          ) : (
+                            fmtFixed(v.timestamp_seconds, 1, 's')
+                          )}
+                        </td>
                       )}
                       <td className="mono">{formatConfidence(v.confidence)}</td>
                       <td>{v.smoke ? <SeverityBadge severity={v.smoke.severity} /> : '—'}</td>
