@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import store from './app/store'
+import { handleStorageChange } from './app/session'
 import { bootstrap, authCleared } from './features/auth/authSlice'
 import './index.css'
 import App from './App.jsx'
@@ -17,14 +18,9 @@ window.addEventListener('asg:unauthorized', () => {
   store.dispatch(authCleared())
 })
 
-// Multi-tab sync: another tab signing out (or its session dying) removes the
-// shared localStorage entry — sign this tab out too instead of leaving a stale
-// session on screen. `key === null` means storage.clear().
-window.addEventListener('storage', (e) => {
-  if ((e.key === null || e.key === 'asg_auth') && !e.newValue) {
-    store.dispatch(authCleared())
-  }
-})
+// Multi-tab sync: sign this tab out too when another one signs out or switches
+// account, instead of leaving a stale session on screen.
+window.addEventListener('storage', (e) => handleStorageChange(store, e))
 
 // A data router (not <BrowserRouter>) so pages can use `useBlocker` to guard
 // unsaved edits. One splat route hands every path to <App />'s own <Routes>.

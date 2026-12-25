@@ -73,7 +73,9 @@ export const fetchMe = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const data = await apiGet('/api/me')
-      writeAuth({ user: data })
+      // A late answer must not overwrite whoever has signed in since.
+      const stored = readAuth()
+      if (stored && (!stored.user || stored.user.user_id === data.user_id)) writeAuth({ user: data })
       return data
     } catch (err) {
       return rejectWithValue(extractRejection(err))
