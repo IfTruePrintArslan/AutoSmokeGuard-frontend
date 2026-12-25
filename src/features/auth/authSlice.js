@@ -84,13 +84,17 @@ export const fetchMe = createAsyncThunk(
 // Runs once at app start: if a token is already in storage, verify it by
 // fetching the current user. Always ends with bootstrapped: true so
 // ProtectedRoute knows it is safe to make a redirect decision.
+//
+// Only a "not authenticated" answer ends the session. A server error, network
+// failure or aborted request (e.g. navigating away mid-load) keeps it; the
+// server still checks the tokens on every later request.
 export const bootstrap = createAsyncThunk(
   'auth/bootstrap',
   async (_, { dispatch }) => {
     const stored = readAuth()
     if (stored?.access) {
       const result = await dispatch(fetchMe())
-      if (fetchMe.rejected.match(result)) {
+      if (fetchMe.rejected.match(result) && [401, 403].includes(result.payload?.status)) {
         clearAuth()
         dispatch(authCleared())
       }

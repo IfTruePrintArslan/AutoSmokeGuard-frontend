@@ -76,6 +76,28 @@ describe('api client', () => {
     expect(readAuth().access).toBe('new-access')
   })
 
+  it.each([
+    ['a server error', () => Promise.resolve(jsonResponse(500, { detail: 'Internal Server Error' })), 500],
+    ['throttling', () => Promise.resolve(jsonResponse(429, { detail: 'Slow down.' })), 429],
+    ['a network failure', () => Promise.reject(new TypeError('Failed to fetch')), 0],
+    ['an aborted request', () => Promise.reject(new DOMException('Aborted', 'AbortError')), 0],
+    ['a 200 that carries no token', () => Promise.resolve(jsonResponse(200, {})), 200],
+  ])('keeps the session when the refresh call hits %s', async (_, refreshResult, status) => {
+    writeAuth({ access: 'expired-access', refresh: 'good-refresh', user: { email: 'a@b.com' } })
+    const listener = vi.fn()
+    window.addEventListener('asg:unauthorized', listener)
+    globalThis.fetch = vi.fn((url) =>
+      String(url).includes('/api/refresh-token')
+        ? refreshResult()
+        : Promise.resolve(jsonResponse(401, { detail: 'Expired.', code: 'token_not_valid' })))
+
+    await expect(apiGet('/api/me')).rejects.toMatchObject({ status })
+
+    expect(readAuth()).toMatchObject({ refresh: 'good-refresh' })
+    expect(listener).not.toHaveBeenCalled()
+    window.removeEventListener('asg:unauthorized', listener)
+  })
+
   it('clears storage and fires asg:unauthorized when the refresh call itself fails', async () => {
     writeAuth({ access: 'expired-access', refresh: 'bad-refresh', user: { email: 'a@b.com' } })
 
