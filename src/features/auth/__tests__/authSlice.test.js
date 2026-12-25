@@ -206,6 +206,22 @@ describe('authSlice thunks', () => {
     expect(readAuth()).toBeNull()
   })
 
+  it.each([
+    ['a server error', new api.ApiError({ status: 500, detail: 'Internal Server Error' })],
+    ['a network error', new api.ApiError({ status: 0, code: 'network_error', detail: 'Network error.' })],
+    ['an aborted request', new DOMException('Aborted', 'AbortError')],
+  ])('bootstrap: keeps the stored session on %s', async (_, error) => {
+    const stored = { access: 'a', refresh: 'r', user: { email: 'a@b.com' } }
+    localStorage.setItem('asg_auth', JSON.stringify(stored))
+    api.apiGet.mockRejectedValueOnce(error)
+    const store = createTestStore({ ...reducer(undefined, { type: '@@INIT' }), ...stored })
+
+    await store.dispatch(bootstrap())
+
+    expect(store.getState().auth).toMatchObject({ bootstrapped: true, user: stored.user, sessionEnded: false })
+    expect(readAuth()).toEqual(stored)
+  })
+
   it('requestPasswordReset: fulfilled', async () => {
     api.apiPost.mockResolvedValueOnce({ detail: 'Email sent.' })
     const store = createTestStore()

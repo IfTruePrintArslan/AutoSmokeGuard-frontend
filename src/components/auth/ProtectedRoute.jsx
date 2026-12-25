@@ -1,8 +1,12 @@
-import { useSelector } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { bootstrap } from '../../features/auth/authSlice'
+import ErrorState from '../ui/ErrorState'
 
 export default function ProtectedRoute() {
   const location = useLocation()
+  const dispatch = useDispatch()
+  const access = useSelector((state) => state.auth.access)
   const bootstrapped = useSelector((state) => state.auth.bootstrapped)
   const user = useSelector((state) => state.auth.user)
   const sessionEnded = useSelector((state) => state.auth.sessionEnded)
@@ -18,6 +22,17 @@ export default function ProtectedRoute() {
           <span className="text-[12.5px]">Loading…</span>
         </div>
       </div>
+    )
+  }
+
+  // A stored session with no stored profile that could not be verified.
+  if (!user && access) {
+    return (
+      <ErrorState
+        className="min-h-screen w-full bg-bg"
+        message="We couldn't reach the server to check your session."
+        onRetry={() => dispatch(bootstrap())}
+      />
     )
   }
 

@@ -78,6 +78,14 @@ function normalizeErrorBody(data, status = 0) {
   }
 }
 
+// Only the server saying so ends a session. A refresh that could not be
+// completed (network, abort, 429, 5xx) proves nothing about the tokens.
+const REFRESH_REJECTED_STATUSES = new Set([400, 401, 403])
+
+function isSessionRejected(err) {
+  return err instanceof ApiError && REFRESH_REJECTED_STATUSES.has(err.status)
+}
+
 // The session is unrecoverable: drop the stored tokens and tell the store.
 function signOut() {
   clearAuth()
@@ -100,17 +108,30 @@ function refreshAccessToken() {
       if (!refresh) {
         throw new ApiError({ status: 401, code: EXPIRED_TOKEN_CODE, detail: 'No refresh token available.' })
       }
-      const res = await fetch(`${API_BASE}/api/refresh-token`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh }),
-      })
+      let res
+      try {
+        res = await fetch(`${API_BASE}/api/refresh-token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh }),
+        })
+      } catch {
+        throw networkError()
+      }
+      // Logged out, or someone else signed in, while this was in flight: the
+      // answer belongs to a session that is gone, so it may not touch storage.
+      if (getRefresh() !== refresh) {
+        throw new ApiError({ status: 0, code: 'session_changed', detail: 'The session changed. Please try again.' })
+      }
       const data = await parseBody(res)
       if (!res.ok) {
         const norm = normalizeErrorBody(data, res.status)
         throw new ApiError({ status: res.status, code: norm.code, detail: norm.detail, errors: norm.errors })
       }
-      writeAuth({ access: data?.access, refresh: data?.refresh || refresh })
+      if (!data?.access) {
+        throw new ApiError({ status: res.status, detail: genericErrorDetail(502) })
+      }
+      writeAuth({ access: data.access, refresh: data.refresh || refresh })
       return data
     })().finally(() => {
       refreshPromise = null
@@ -155,7 +176,8 @@ export async function request(path, options = {}) {
     if (!_retried) {
       try {
         await refreshAccessToken()
-      } catch {
+      } catch (err) {
+        if (!isSessionRejected(err)) throw err
         signOut()
         throw authError
       }
@@ -278,7 +300,11 @@ export function apiUpload(path, file, fields = {}, options = {}) {
           if (!retried) {
             try {
               await refreshAccessToken()
-            } catch {
+            } catch (err) {
+              if (!isSessionRejected(err)) {
+                settleReject(err)
+                return
+              }
               signOut()
               settleReject(authError)
               return

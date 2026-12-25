@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { apiGet, apiPost, ApiError, mediaUrl, API_BASE } from '../api'
-import { writeAuth, readAuth } from '../tokens'
+import { writeAuth, readAuth, clearAuth } from '../tokens'
 
 function jsonResponse(status, body) {
   return {
@@ -74,6 +74,47 @@ describe('api client', () => {
     expect(calls.filter((u) => u.includes('/api/refresh-token'))).toHaveLength(1)
     expect(calls.filter((u) => u.includes('/api/me'))).toHaveLength(2)
     expect(readAuth().access).toBe('new-access')
+  })
+
+  it.each([
+    ['a server error', () => Promise.resolve(jsonResponse(500, { detail: 'Internal Server Error' })), 500],
+    ['throttling', () => Promise.resolve(jsonResponse(429, { detail: 'Slow down.' })), 429],
+    ['a network failure', () => Promise.reject(new TypeError('Failed to fetch')), 0],
+    ['an aborted request', () => Promise.reject(new DOMException('Aborted', 'AbortError')), 0],
+    ['a 200 that carries no token', () => Promise.resolve(jsonResponse(200, {})), 200],
+  ])('keeps the session when the refresh call hits %s', async (_, refreshResult, status) => {
+    writeAuth({ access: 'expired-access', refresh: 'good-refresh', user: { email: 'a@b.com' } })
+    const listener = vi.fn()
+    window.addEventListener('asg:unauthorized', listener)
+    globalThis.fetch = vi.fn((url) =>
+      String(url).includes('/api/refresh-token')
+        ? refreshResult()
+        : Promise.resolve(jsonResponse(401, { detail: 'Expired.', code: 'token_not_valid' })))
+
+    await expect(apiGet('/api/me')).rejects.toMatchObject({ status })
+
+    expect(readAuth()).toMatchObject({ refresh: 'good-refresh' })
+    expect(listener).not.toHaveBeenCalled()
+    window.removeEventListener('asg:unauthorized', listener)
+  })
+
+  it.each([
+    ['succeeds', jsonResponse(200, { access: 'a-new', refresh: 'a-rotated' })],
+    ['is rejected', jsonResponse(401, { detail: 'Invalid refresh token.', code: 'token_not_valid' })],
+  ])('leaves the next session alone when a refresh that %s answers late', async (_, answer) => {
+    writeAuth({ access: 'a-old', refresh: 'a-refresh', user: { email: 'a@b.com' } })
+    const next = { access: 'b-access', refresh: 'b-refresh', user: { email: 'b@b.com' } }
+    globalThis.fetch = vi.fn((url) => {
+      if (!String(url).includes('/api/refresh-token')) return Promise.resolve(jsonResponse(401, { detail: 'Expired.' }))
+      // Someone else signs in while this refresh is in flight.
+      clearAuth()
+      writeAuth(next)
+      return Promise.resolve(answer)
+    })
+
+    await expect(apiGet('/api/me')).rejects.toBeInstanceOf(ApiError)
+
+    expect(readAuth()).toEqual(next)
   })
 
   it('clears storage and fires asg:unauthorized when the refresh call itself fails', async () => {
