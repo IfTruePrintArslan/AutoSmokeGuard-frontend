@@ -8,26 +8,44 @@ const VIEWS = [
 
 // The uploaded file, played as it is. A media element keeps its position here
 // so that a re-signed URL or a switch between views resumes where it was.
-function OriginalVideo({ url, filename, aspectRatio, positionRef, seek, onError }) {
-  const videoRef = useRef(null)
-  const [failedUrl, setFailedUrl] = useState(null)
-  const fail = () => {
-    setFailedUrl(url)
+// A media element reports a refused or unreachable file the same way as one it
+// cannot decode, so ask the server which it was.
+async function serverHasFile(src) {
+  try {
+    return (await fetch(src, { method: 'HEAD' })).ok
+  } catch {
+    return false
+  }
+}
+
+function OriginalVideo({ url, filename, aspectRatio, positionRef, videoRef, onError }) {
+  // { url, reason: 'format' | 'load' } for the source that failed.
+  const [failure, setFailure] = useState(null)
+  const fail = (reason) => {
+    setFailure({ url, reason })
     onError(url)
   }
+  const handleError = async (e) => {
+    const code = e.currentTarget.error?.code
+    if (code === 1) return // aborted by the browser itself
+    if (code === 2) return fail('load')
+    if (code === 3) return fail('format')
+    fail((await serverHasFile(mediaUrl(url))) ? 'format' : 'load')
+  }
 
-  // A time picked while the player is already loaded. Before that,
-  // onLoadedMetadata applies the position.
-  useEffect(() => {
-    if (!seek) return
-    positionRef.current = seek.time
-    if (videoRef.current?.readyState > 0) videoRef.current.currentTime = seek.time
-  }, [seek, positionRef])
-
-  if (failedUrl === url) {
+  if (failure?.url === url) {
     return (
-      <div className="w-full h-[220px] flex items-center justify-center px-6 text-center text-[12.5px] text-text-2 rounded-[10px] border border-line-2 bg-bg-2">
-        This video cannot be played in this browser. The marked-up frames still work.
+      <div role="alert" className="w-full h-[220px] flex flex-col items-center justify-center gap-3 px-6 text-center text-[12.5px] text-text-2 rounded-[10px] border border-line-2 bg-bg-2">
+        {failure.reason === 'format' ? (
+          <p>This video cannot be played in this browser. The marked-up frames still work.</p>
+        ) : (
+          <>
+            <p>The video couldn&apos;t be loaded. Check your connection and try again.</p>
+            <button type="button" className="btn btn-ghost max-md:min-h-[44px]" onClick={() => setFailure(null)}>
+              Try again
+            </button>
+          </>
+        )}
       </div>
     )
   }
@@ -43,10 +61,10 @@ function OriginalVideo({ url, filename, aspectRatio, positionRef, seek, onError 
       // move the results below (and the size is known before metadata loads).
       style={{ aspectRatio }}
       className="block w-full max-h-[420px] object-contain rounded-[10px] border border-line-2 bg-bg-2"
-      onError={fail}
+      onError={handleError}
       onLoadedMetadata={(e) => {
         // No picture: the container opened but the codec is unsupported.
-        if (!e.currentTarget.videoWidth) fail()
+        if (!e.currentTarget.videoWidth) fail('format')
         else if (positionRef.current) e.currentTarget.currentTime = positionRef.current
       }}
       onTimeUpdate={(e) => { positionRef.current = e.currentTarget.currentTime }}
@@ -61,6 +79,7 @@ export default function ResultMedia({ media, seek, onMediaError, children }) {
   const [view, setView] = useState('frame')
   const [seenSeek, setSeenSeek] = useState(seek)
   const positionRef = useRef(0)
+  const videoRef = useRef(null)
   const rootRef = useRef(null)
 
   if (seek !== seenSeek) {
@@ -68,8 +87,13 @@ export default function ResultMedia({ media, seek, onMediaError, children }) {
     setView('video')
   }
 
+  // Each picked time is applied once. A player that is not loaded yet picks it
+  // up from positionRef, which then follows playback.
   useEffect(() => {
-    if (seek) rootRef.current?.scrollIntoView?.({ block: 'nearest' })
+    if (!seek) return
+    positionRef.current = seek.time
+    if (videoRef.current?.readyState > 0) videoRef.current.currentTime = seek.time
+    rootRef.current?.scrollIntoView?.({ block: 'nearest' })
   }, [seek])
 
   const reportError = useCallback((failed) => onMediaError(failed), [onMediaError])
@@ -97,7 +121,7 @@ export default function ResultMedia({ media, seek, onMediaError, children }) {
         )}
       </div>
       {view === 'video' ? (
-        <OriginalVideo url={url} filename={media.filename} aspectRatio={media.width > 0 && media.height > 0 ? media.width / media.height : 16 / 9} positionRef={positionRef} seek={seek} onError={reportError} />
+        <OriginalVideo url={url} filename={media.filename} aspectRatio={media.width > 0 && media.height > 0 ? media.width / media.height : 16 / 9} positionRef={positionRef} videoRef={videoRef} onError={reportError} />
       ) : (
         children
       )}

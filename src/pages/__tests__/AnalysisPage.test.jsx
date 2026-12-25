@@ -1124,6 +1124,7 @@ describe('original video playback on a result', () => {
   const fallback = /cannot be played in this browser/i
 
   beforeEach(() => vi.clearAllMocks())
+  afterEach(() => vi.unstubAllGlobals())
 
   it('plays the upload with native controls, labelled as unmarked, and never autoplays', async () => {
     await show(doneDetailWithFrames)
@@ -1143,8 +1144,9 @@ describe('original video playback on a result', () => {
   it('says so when the browser cannot play the file, and the frames keep working', async () => {
     await show(doneDetailWithFrames)
     openVideo()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }))
     fireEvent.error(video())
-    expect(screen.getByText(fallback)).toBeInTheDocument()
+    expect(await screen.findByText(fallback)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Marked-up frame' }))
     fireEvent.click(screen.getByRole('button', { name: 'Open annotated frame viewer' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -1171,5 +1173,33 @@ describe('original video playback on a result', () => {
     Object.defineProperty(video(), 'videoWidth', { value: 640 })
     fireEvent.loadedMetadata(video())
     expect(video().currentTime).toBe(1.2)
+  })
+
+  it('keeps the current position, not the clicked time, across views', async () => {
+    await show(doneDetailWithFrames)
+    fireEvent.click(screen.getByRole('button', { name: 'Play the original video from 1.2s' }))
+    Object.defineProperty(video(), 'videoWidth', { value: 640 })
+    fireEvent.loadedMetadata(video())
+    video().currentTime = 7
+    fireEvent.timeUpdate(video())
+    fireEvent.click(screen.getByRole('button', { name: 'Marked-up frame' }))
+    openVideo()
+    Object.defineProperty(video(), 'videoWidth', { value: 640 })
+    fireEvent.loadedMetadata(video())
+    expect(video().currentTime).toBe(7)
+  })
+
+  it.each([
+    ['the server cannot be reached', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the server answers with an error', () => Promise.resolve({ ok: false, status: 503 })],
+  ])('offers a retry, not a format message, when %s', async (_, probe) => {
+    await show(doneDetailWithFrames)
+    openVideo()
+    vi.stubGlobal('fetch', vi.fn(probe))
+    fireEvent.error(video())
+    expect(await screen.findByText(/couldn.t be loaded/i)).toBeInTheDocument()
+    expect(screen.queryByText(fallback)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(video()).not.toBeNull()
   })
 })
