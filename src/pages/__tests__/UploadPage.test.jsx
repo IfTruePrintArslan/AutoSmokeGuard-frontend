@@ -89,6 +89,17 @@ function inProgress409(analysisId) {
 }
 
 describe('UploadPage', () => {
+  it('does not promise a processing time it cannot know', () => {
+    renderUploadPage({
+      upload: {
+        items: [{ id: 'c1', media_id: 'm1', name: 'clip.mp4', size: 10, status: 'uploaded', progress: 100 }],
+      },
+    })
+
+    expect(screen.getByText(/1 ready file\./)).toBeInTheDocument()
+    expect(screen.queryByText(/2 min/)).not.toBeInTheDocument()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     api.apiGet.mockResolvedValue({

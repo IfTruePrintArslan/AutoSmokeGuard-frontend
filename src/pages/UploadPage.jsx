@@ -484,9 +484,8 @@ export default function UploadPage() {
               </button>
 
               <p className="text-[11.5px] text-muted text-center mt-3">
-                Estimated processing time:{' '}
-                <b className="text-text-2">~{readyCount < 3 ? '2 min' : `${Math.ceil(readyCount * 0.8)} min`}</b>{' '}
-                for {readyCount} ready file{readyCount !== 1 ? 's' : ''}
+                {readyCount} ready file{readyCount !== 1 ? 's' : ''}. Processing time depends on the length of
+                each file and the speed of the server.
               </p>
             </div>
           </div>
