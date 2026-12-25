@@ -118,6 +118,11 @@ function refreshAccessToken() {
       } catch {
         throw networkError()
       }
+      // Logged out, or someone else signed in, while this was in flight: the
+      // answer belongs to a session that is gone, so it may not touch storage.
+      if (getRefresh() !== refresh) {
+        throw new ApiError({ status: 0, code: 'session_changed', detail: 'The session changed. Please try again.' })
+      }
       const data = await parseBody(res)
       if (!res.ok) {
         const norm = normalizeErrorBody(data, res.status)
