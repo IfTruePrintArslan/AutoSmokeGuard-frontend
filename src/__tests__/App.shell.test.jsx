@@ -59,7 +59,7 @@ describe('desktop scrolling', () => {
   it('makes the main landmark the scroll container', async () => {
     renderAt('/nope', USER)
     await screen.findByRole('heading', { name: 'Page not found' })
-    expect(document.querySelector('main#main')).toHaveClass('outline-none', 'min-[769px]:overflow-auto')
+    expect(document.querySelector('main#main')).toHaveClass('outline-none', 'min-[769px]:overflow-auto', 'relative')
   })
 })
 
