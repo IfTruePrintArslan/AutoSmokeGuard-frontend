@@ -65,6 +65,19 @@ describe('DashboardPage', () => {
     vi.clearAllMocks()
   })
 
+  it('shows the preview image of each recent analysis', async () => {
+    const stats = baseStats()
+    stats.recent_analyses[0].preview_url = '/media/analyses/a1/preview.jpg?exp=1&sig=x'
+    api.apiGet.mockResolvedValue(stats)
+
+    const { container } = renderDashboard()
+
+    await screen.findByText('clip.mp4')
+    expect(container.querySelector('img.thumb')).toHaveAttribute(
+      'src', expect.stringContaining('/media/analyses/a1/preview.jpg')
+    )
+  })
+
   it('describes the stats as analyses over the last 30 days, not cameras', async () => {
     api.apiGet.mockResolvedValue(baseStats())
 

@@ -1,6 +1,6 @@
 import { useDispatch, useSelector } from 'react-redux'
 import { Link, useNavigate } from 'react-router-dom'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -27,6 +27,8 @@ import ErrorState from '../components/ui/ErrorState'
 import EmptyState from '../components/ui/EmptyState'
 import InfoTooltip from '../components/ui/InfoTooltip'
 import usePolling from '../hooks/usePolling'
+import useRefetchOnMediaError from '../hooks/useRefetchOnMediaError'
+import { mediaUrl } from '../lib/api'
 import { fetchStats } from '../features/dashboard/dashboardSlice'
 import { summarizeDetectionSeries, sparseWindow } from '../lib/dashboardTrend'
 import { greetingLine } from '../lib/greeting'
@@ -168,6 +170,10 @@ export default function DashboardPage() {
       return active ? ACTIVE_POLL_MS : IDLE_POLL_MS
     },
   })
+
+  // Thumbnail URLs are signed and expire; refetch to get fresh ones.
+  const refetchStats = useCallback(() => dispatch(fetchStats(days)), [dispatch, days])
+  const onThumbError = useRefetchOnMediaError(refetchStats)
 
   if (status === 'pending' && !data) {
     return (
@@ -423,6 +429,7 @@ export default function DashboardPage() {
                   <ul className="flex flex-col gap-3 p-3" aria-label="Recent analyses">
                     {recentList.map((row) => (
                       <AnalysisCard
+                        onThumbError={onThumbError}
                         key={row.analysis_id}
                         row={row}
                         actions={<Link className="btn btn-ghost h-11 flex-1 justify-center" to={`/analysis/${row.analysis_id}`}>View</Link>}
@@ -451,7 +458,16 @@ export default function DashboardPage() {
                         <tr key={row.analysis_id}>
                           <td>
                             <div className="flex items-center gap-3">
-                              <div className="thumb"></div>
+                              {row.preview_url ? (
+                                <img
+                                  src={mediaUrl(row.preview_url)}
+                                  onError={() => onThumbError(row.preview_url)}
+                                  alt=""
+                                  className="thumb object-cover shrink-0"
+                                />
+                              ) : (
+                                <div className="thumb shrink-0" />
+                              )}
                               <div className="text-[13px] font-[550] truncate max-w-[160px]">{row.media?.filename}</div>
                             </div>
                           </td>
