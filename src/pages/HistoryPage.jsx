@@ -51,6 +51,7 @@ const VEHICLE_OPTIONS = [
   { value: 'motorcycle', label: 'Motorcycle' },
   { value: 'bus', label: 'Bus' },
   { value: 'truck', label: 'Truck' },
+  { value: 'vehicle', label: 'Vehicle (type unknown)' },
 ]
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
