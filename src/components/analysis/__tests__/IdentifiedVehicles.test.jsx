@@ -144,6 +144,22 @@ describe('IdentifiedVehicles', () => {
     expect(within(screen.getAllByRole('listitem')[0]).getByText('Read')).toBeInTheDocument()
   })
 
+  it('shows the severity of the strongest frame of each vehicle, as the marked-up picture does', () => {
+    const on = (identified_vehicle_id, intensity, severity) => ({ identified_vehicle_id, smoke: { intensity, severity } })
+    renderIt({ detections: [on('iv1', 0.48, 'low'), on('iv1', 0.82, 'high'), on('iv1', 0.6, 'moderate'), { identified_vehicle_id: 'iv1', smoke: null }, on('iv2', 0.51, 'moderate'), null] })
+    const [truck, bus] = screen.getAllByRole('listitem')
+    expect(truck).toHaveTextContent('Truck 1')
+    expect(truck).toHaveTextContent('High0.82')
+    expect(bus).toHaveTextContent('Moderate0.51')
+    expect(screen.queryByText('Low')).not.toBeInTheDocument()
+  })
+
+  it('uses the label of the server for a type when there is one', () => {
+    renderIt({ vehicles: [iv('iv1', { vehicle_type: 'vehicle', vehicle_type_label: 'Vehicle' }), iv('iv2', { vehicle_type: 'minibus', vehicle_type_label: 'Small bus' })] })
+    expect(screen.getByText('Vehicle 1')).toBeInTheDocument()
+    expect(screen.getByText('Small bus 1')).toBeInTheDocument()
+  })
+
   it('numbers vehicles within their own type', () => {
     const t2 = iv('iv4', { track_index: 3, vehicle_type: 'truck', plate: plate({ display: 'TRK-2', text: 'TRK2' }) })
     renderIt({ vehicles: [smoky, smokyUncertain, t2] })

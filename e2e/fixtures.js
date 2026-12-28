@@ -22,10 +22,16 @@ function resolveSampleMediaDir() {
 }
 
 export const SAMPLE_MEDIA_DIR = resolveSampleMediaDir()
+
+// The smoky samples are real footage, from the folder beside it. The smoke in the
+// files of sample_media/ is painted, and the backend's smoke map, trained on real
+// smoke, rightly reports none there.
+const REAL_MEDIA_DIR = resolve(SAMPLE_MEDIA_DIR, '../sample_media_real')
+
 export const SAMPLE = {
-  truckSmoking: `${SAMPLE_MEDIA_DIR}/sample_truck_smoking.mp4`,
+  truckSmoking: `${REAL_MEDIA_DIR}/sample_stack_smoking_real.mp4`,
   carClean: `${SAMPLE_MEDIA_DIR}/sample_car_clean.mp4`,
-  busSmoking: `${SAMPLE_MEDIA_DIR}/sample_bus_smoking.jpg`,
+  carSmoking: `${REAL_MEDIA_DIR}/sample_coldstart_smoking_real.jpg`,
   streetClean: `${SAMPLE_MEDIA_DIR}/sample_street_clean.jpg`,
 }
 
@@ -190,7 +196,7 @@ export async function seedQueuedAnalyses(count, { authFile = DEMO_AUTH, accessTo
 // couple of seconds, empirically — to actually be observable as "in flight"
 // by a test. A single still image finishes in well under 100ms in this
 // environment, too fast for any browser-driven check to catch reliably.
-export async function seedSlowVideoAnalysis({ authFile = DEMO_AUTH, accessToken, mediaPath = SAMPLE.truckSmoking, filename = 'sample_truck_smoking.mp4' } = {}) {
+export async function seedSlowVideoAnalysis({ authFile = DEMO_AUTH, accessToken, mediaPath = SAMPLE.truckSmoking, filename = 'sample_stack_smoking_real.mp4' } = {}) {
   const token = resolveAccessToken({ authFile, accessToken })
   const ctx = await request.newContext({
     baseURL: API_BASE,

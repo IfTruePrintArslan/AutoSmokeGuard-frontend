@@ -35,6 +35,7 @@ import MediaPreview from '../components/analysis/MediaPreview'
 import ResultMedia from '../components/analysis/ResultMedia'
 import IdentifiedVehicles from '../components/analysis/IdentifiedVehicles'
 import PlateCell from '../components/analysis/PlateCell'
+import UnidentifiedSmoke from '../components/analysis/UnidentifiedSmoke'
 import { isFinished, stageLabel, pipelineStepIndex, describeFailure, LOAD_ERROR_MESSAGE } from '../lib/analysisStatus'
 import Spinner from '../components/ui/Spinner'
 import Skeleton from '../components/ui/Skeleton'
@@ -47,6 +48,7 @@ import { severityCountsToDistribution } from '../lib/severity'
 import { nextReportPollDelayMs, reportBudgetRemainingMs } from '../lib/reportBudget'
 import { reportStatusOf, serverIsGeneratingReport, serverHasNoReportComing } from '../lib/reportStatus'
 import { VEHICLE_DETECTIONS_LABEL, VEHICLE_DETECTIONS_TOOLTIP_TEXT } from '../lib/copy'
+import { foldUnidentified, pictureOfFrame, vehicleTypeLabel } from '../lib/vehicles'
 
 function ordinalSuffix(n) {
   const j = n % 10
@@ -768,6 +770,7 @@ function AnalysisDetailView({ analysisId }) {
   /* ── Done — results view ── */
   const vehicles = asArray(detail.vehicles).filter((v) => typeof v === 'object')
   const smokeCount = vehicles.filter((v) => v.smoke).length
+  const { rows: detections, finding } = foldUnidentified(vehicles)
   const identifiedVehicles = asArray(detail.identified_vehicles).filter((v) => v && typeof v === 'object')
   const plateByIdentifiedId = new Map(identifiedVehicles.map((v) => [v.id, v.plate]))
   const showPlateColumn = identifiedVehicles.length > 0
@@ -775,6 +778,7 @@ function AnalysisDetailView({ analysisId }) {
   const severityData = severityCountsToDistribution(detail.severity_counts)
   const severityTotal = severityData.reduce((sum, e) => sum + e.value, 0)
   const frames = asArray(detail.annotated_frames).filter((f) => typeof f === 'string')
+  const findingPicture = finding ? pictureOfFrame(frames, finding.row.frame_number) : 0
   // Stills have no timeline: a "0.0s" timestamp would be meaningless.
   const isImage = detail.media?.media_type === 'image'
   const sampleRateText = fmtSampleRate(detail.settings_snapshot?.frame_sample_rate)
@@ -785,8 +789,8 @@ function AnalysisDetailView({ analysisId }) {
   const mediaLength = isImage ? null : positiveNumber(detail.media?.duration_seconds)
 
   const filteredVehicles = severityFilter === 'all'
-    ? vehicles
-    : vehicles.filter((v) => (v.smoke ? v.smoke.severity : 'none') === severityFilter)
+    ? detections
+    : detections.filter((v) => (v.smoke ? v.smoke.severity : 'none') === severityFilter)
   const totalPages = Math.max(1, Math.ceil(filteredVehicles.length / tablePageSize))
   const safePage = Math.min(tablePage, totalPages)
   const pageStart = (safePage - 1) * tablePageSize
@@ -900,7 +904,17 @@ function AnalysisDetailView({ analysisId }) {
         </div>
       </div>
 
-      <IdentifiedVehicles analysisId={analysisId} vehicles={identifiedVehicles} plateRun={detail.plate_run} />
+      {finding && (
+        <UnidentifiedSmoke
+          finding={finding}
+          picture={frames[findingPicture] || detail.preview_url}
+          isImage={isImage}
+          onOpen={() => { setLightboxIndex(findingPicture); setLightboxOpen(true) }}
+          onImageError={onMediaError}
+        />
+      )}
+
+      <IdentifiedVehicles analysisId={analysisId} vehicles={identifiedVehicles} detections={vehicles} plateRun={detail.plate_run} />
 
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-4 items-start">
         {/* Detections table */}
@@ -908,7 +922,7 @@ function AnalysisDetailView({ analysisId }) {
           <div className="card-head">
             <h2 className="text-[13.5px] font-semibold">Detections</h2>
             <div className="flex items-center gap-3 flex-wrap justify-end">
-              {vehicles.length > 0 && (
+              {detections.length > 0 && (
                 <>
                   <label htmlFor="detections-severity-filter" className="sr-only">Filter detections by severity</label>
                   <select
@@ -927,13 +941,13 @@ function AnalysisDetailView({ analysisId }) {
               )}
               <span className="sub" aria-live="polite">
                 {filteredVehicles.length === 0
-                  ? `0 of ${vehicles.length}`
+                  ? `0 of ${detections.length}`
                   : `Showing ${pageStart + 1}–${pageStart + pagedVehicles.length} of ${filteredVehicles.length}`}
               </span>
             </div>
           </div>
           <div className="overflow-x-auto scroll-x-affordance" tabIndex={0} role="region" aria-label="Detections table, scrollable">
-            {vehicles.length === 0 ? (
+            {detections.length === 0 ? (
               <EmptyState title="No vehicle detections" description="This analysis did not record any vehicle detections in the media." />
             ) : (
               <table>
@@ -949,7 +963,7 @@ function AnalysisDetailView({ analysisId }) {
                   </tr>
                   {pagedVehicles.map((v, i) => (
                     <tr key={v.vehicle_id ?? `${v.frame_number}-${pageStart + i}`}>
-                      <td className="capitalize">{v.vehicle_type}</td>
+                      <td>{vehicleTypeLabel(v)}</td>
                       {showPlateColumn && <td>
                         <PlateCell plate={plateByIdentifiedId.get(v.identified_vehicle_id)} />
                       </td>}
@@ -989,7 +1003,7 @@ function AnalysisDetailView({ analysisId }) {
               pageSizeOptions={[25, 50, 100]}
             />
           )}
-          {filteredVehicles.length === 0 && vehicles.length > 0 && (
+          {filteredVehicles.length === 0 && detections.length > 0 && (
             <p className="px-[18px] py-6 text-[12.5px] text-muted text-center">No detections match this filter.</p>
           )}
         </div>

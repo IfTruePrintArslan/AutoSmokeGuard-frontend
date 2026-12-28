@@ -2,8 +2,11 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useDispatch } from 'react-redux'
 import { patchPlate } from '../../features/analysis/analysisSlice'
 import { mediaUrl } from '../../lib/api'
+import SeverityBadge from '../ui/SeverityBadge'
 import PlateChip from './PlateChip'
 import { isPlateChecked, normalisePlate } from '../../lib/plates'
+import { asRows, fmtFixed } from '../../lib/safe'
+import { strongestDetection, vehicleTypeLabel } from '../../lib/vehicles'
 
 const RUN_NOTES = {
   off: 'Plate reading was switched off for this analysis.',
@@ -11,10 +14,6 @@ const RUN_NOTES = {
   failed: 'Plate reading failed for this analysis.',
 }
 const GENERIC_ERROR = "Couldn't save the plate. Please try again."
-
-function capitalise(s) {
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Vehicle'
-}
 
 // An image that may have a stale signed URL: on error show a placeholder
 // instead of a broken-image icon.
@@ -32,7 +31,7 @@ function Thumb({ src, alt, className, fit = 'object-cover' }) {
   return <img src={mediaUrl(src)} alt={alt} className={`${className} ${fit}`} onError={() => setFailedSrc(src)} />
 }
 
-function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, editButtonRef }) {
+function VehicleRow({ analysisId, vehicle, label, smoke, editing, onEdit, onClose, editButtonRef }) {
   const dispatch = useDispatch()
   const uid = useId()
   const inputRef = useRef(null)
@@ -83,9 +82,17 @@ function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, edit
     <li className="flex flex-wrap items-start gap-3 px-[18px] py-3.5 border-t border-line first:border-t-0">
       <Thumb src={vehicle.crop} alt={`${label} crop`} className="w-16 h-12 rounded-[7px] border border-line-2 bg-bg-2 shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="text-[12px] text-text-2">
-          {label}
-          <span className="text-muted"> · {vehicle.detections} detection{vehicle.detections === 1 ? '' : 's'}</span>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-text-2">
+          <span>
+            {label}
+            <span className="text-muted"> · {vehicle.detections} detection{vehicle.detections === 1 ? '' : 's'}</span>
+          </span>
+          {smoke && (
+            <span className="flex items-center gap-1.5">
+              <SeverityBadge severity={smoke.severity} />
+              <span className="mono">{fmtFixed(smoke.intensity)}</span>
+            </span>
+          )}
         </div>
         {editing ? (
           <form onSubmit={save} className="mt-1.5">
@@ -142,9 +149,10 @@ function VehicleRow({ analysisId, vehicle, label, editing, onEdit, onClose, edit
   )
 }
 
-// The "Identified vehicles" card: one row per distinct smoking vehicle with
-// its number plate, status chip and an inline editor (no modal).
-export default function IdentifiedVehicles({ analysisId, vehicles, plateRun }) {
+// The "Identified vehicles" card: one row per distinct smoking vehicle with its
+// severity on its strongest frame (from the `detections`, as the marked-up picture
+// shows it), its number plate, status chip and an inline editor (no modal).
+export default function IdentifiedVehicles({ analysisId, vehicles, detections, plateRun }) {
   const [editingId, setEditingId] = useState(null)
   const [focusId, setFocusId] = useState(null)
   const buttons = useRef({})
@@ -163,6 +171,7 @@ export default function IdentifiedVehicles({ analysisId, vehicles, plateRun }) {
   const note = RUN_NOTES[status]
   // "Truck 1", "Truck 2", "Bus 1": numbered within each vehicle type.
   const perType = {}
+  const smokeOf = (v) => strongestDetection(asRows(detections).filter((d) => d.smoke && d.identified_vehicle_id === v.id))?.smoke
   const numberOf = new Map(smoking.map((v) => {
     perType[v.vehicle_type] = (perType[v.vehicle_type] || 0) + 1
     return [v.id, perType[v.vehicle_type]]
@@ -194,7 +203,8 @@ export default function IdentifiedVehicles({ analysisId, vehicles, plateRun }) {
             key={v.id}
             analysisId={analysisId}
             vehicle={v}
-            label={`${capitalise(v.vehicle_type)} ${numberOf.get(v.id)}`}
+            label={`${vehicleTypeLabel(v)} ${numberOf.get(v.id)}`}
+            smoke={smokeOf(v)}
             editing={editingId === v.id}
             onEdit={() => setEditingId(v.id)}
             onClose={() => { setEditingId(null); setFocusId(v.id) }}
