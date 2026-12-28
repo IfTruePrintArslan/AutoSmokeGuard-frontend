@@ -11,8 +11,8 @@ export const RULES = {
   frame_sample_rate: { min: 1, max: 60, integer: true, label: 'Frame sample rate' },
   // Analyses clamp confidence / mask thresholds to 0.05–0.95, so that is what
   // may be saved.
-  confidence_threshold: { min: 0.05, max: 0.95, label: 'Confidence threshold' },
-  smoke_mask_threshold: { min: 0.05, max: 0.95, label: 'Smoke mask threshold' },
+  confidence_threshold: { min: 0.05, max: 0.95, label: 'Vehicle threshold' },
+  smoke_mask_threshold: { min: 0.05, max: 0.95, label: 'Smoke threshold' },
   // Mirrors PLATE_CONFIDENCE_MIN / MAX in the backend rules module.
   plate_confidence_threshold: { min: 0.3, max: 0.99, label: 'Plate confidence threshold' },
   severity_low_max: { min: 0, max: 1, label: 'Severity: low max' },

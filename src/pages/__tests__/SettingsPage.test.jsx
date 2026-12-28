@@ -440,14 +440,23 @@ describe('SettingsPage', () => {
       })
       renderSettingsPage('user')
       expect(await screen.findByText('Only administrators can change system settings.')).toBeInTheDocument()
-      const slider = screen.getByRole('slider', { name: 'Confidence threshold' })
+      const slider = screen.getByRole('slider', { name: 'Vehicle threshold' })
       expect(slider).toHaveAttribute('aria-disabled', 'true')
       expect(slider.closest('[data-disabled]')).not.toBeNull()
       // The dim applies to the control only; label and hint text stay at full contrast.
       expect(slider.closest('.opacity-60')).not.toBeNull()
-      expect(screen.getByText('Confidence threshold').closest('.opacity-60')).toBeNull()
+      expect(screen.getByText('Vehicle threshold').closest('.opacity-60')).toBeNull()
       expect(screen.queryByText('Runtime')).not.toBeInTheDocument()
       expect(screen.queryByText('Dice')).not.toBeInTheDocument()
+    })
+
+    it('explains the vehicle and smoke thresholds', async () => {
+      api.apiGet.mockResolvedValueOnce(settingsPayload)
+      renderSettingsPage('admin')
+      expect(await screen.findByRole('slider', { name: 'Vehicle threshold' })).toBeInTheDocument()
+      expect(screen.getByRole('slider', { name: 'Smoke threshold' })).toBeInTheDocument()
+      expect(screen.getByText('How sure the app must be that something is a vehicle.')).toBeInTheDocument()
+      expect(screen.getByText('How strong smoke must be before it is reported. 0.50 is the tested setting.')).toBeInTheDocument()
     })
 
     it('still shows the runtime panel to admins', async () => {

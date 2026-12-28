@@ -12,7 +12,7 @@ test.describe('Settings — read-only for a regular user', () => {
 
     // Spot-check a couple of controls are actually disabled, not just visually dimmed.
     await expect(page.locator('#field-max-upload-size')).toBeDisabled()
-    await expect(page.getByRole('slider', { name: 'Confidence threshold', exact: true })).toHaveAttribute('data-disabled', '')
+    await expect(page.getByRole('slider', { name: 'Vehicle threshold', exact: true })).toHaveAttribute('data-disabled', '')
   })
 })
 
@@ -23,10 +23,10 @@ test.describe('Settings — admin', () => {
     await page.goto('/settings')
     await page.screenshot({ path: 'e2e/__screenshots__/settings.png', fullPage: true })
 
-    const label = page.getByText('Confidence threshold', { exact: true })
+    const label = page.getByText('Vehicle threshold', { exact: true })
     const row = label.locator('xpath=..')
     const valueSpan = row.locator('span.mono')
-    const slider = page.getByRole('slider', { name: 'Confidence threshold', exact: true })
+    const slider = page.getByRole('slider', { name: 'Vehicle threshold', exact: true })
 
     const original = (await valueSpan.textContent())?.trim()
     const originalNum = Number(original)
@@ -44,12 +44,12 @@ test.describe('Settings — admin', () => {
     await expect(page.getByText(/settings saved/i)).toBeVisible()
 
     await page.reload()
-    const afterReload = (await page.getByText('Confidence threshold', { exact: true }).locator('xpath=..').locator('span.mono').textContent())?.trim()
+    const afterReload = (await page.getByText('Vehicle threshold', { exact: true }).locator('xpath=..').locator('span.mono').textContent())?.trim()
     expect(afterReload, 'confidence_threshold should have persisted server-side').toBe(changed)
 
     // Restore the original value so this run doesn't leave the shared dev
     // stack's system settings mutated for whatever else is using it.
-    const restoreSlider = page.getByRole('slider', { name: 'Confidence threshold', exact: true })
+    const restoreSlider = page.getByRole('slider', { name: 'Vehicle threshold', exact: true })
     await restoreSlider.focus()
     await page.keyboard.press(increasing ? 'ArrowLeft' : 'ArrowRight')
     await page.getByRole('button', { name: /save changes/i }).click()

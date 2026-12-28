@@ -185,7 +185,7 @@ describe('UploadPage', () => {
     expect(screen.queryByLabelText(/night-mode enhancement/i)).not.toBeInTheDocument()
   })
 
-  it('labels the sensitivity slider "Low" at the 0 end and "Strict" at the 100 end, agreeing with the ascending confidence-threshold mapping (shared decision)', async () => {
+  it('labels the sensitivity slider "Low" at the 0 end and "Strict" at the 100 end, agreeing with the ascending strictness mapping (shared decision)', async () => {
     renderUploadPage()
 
     await screen.findByText('Analysis settings')
@@ -200,7 +200,7 @@ describe('UploadPage', () => {
     const labels = screen.getAllByText(/^(Low|Balanced|Strict)$/)
     expect(labels.map((l) => l.textContent)).toEqual(['Low', 'Balanced', 'Strict'])
 
-    expect(screen.getByText(/stricter requires higher-confidence/i)).toBeInTheDocument()
+    expect(screen.getByText('Strict reports only strong, clearly visible smoke, with fewer false alarms. Low also reports weak smoke.')).toBeInTheDocument()
   })
 
   describe('upload dropzone keyboard and pointer access (B-L7-12)', () => {

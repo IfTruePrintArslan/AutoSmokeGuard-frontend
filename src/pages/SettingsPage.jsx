@@ -558,20 +558,22 @@ export default function SettingsPage() {
           <SliderPairError id="err-plate_confidence_threshold" message={errFor('plate_confidence_threshold')} />
 
           <SliderField
-            label="Confidence threshold"
+            label="Vehicle threshold"
             value={form.confidence_threshold}
             onChange={(v) => setField('confidence_threshold', v)}
             disabled={!isAdmin}
+            hint="How sure the app must be that something is a vehicle."
             min={RULES.confidence_threshold.min}
             max={RULES.confidence_threshold.max}
             errorId="err-confidence_threshold"
             invalid={!!errFor('confidence_threshold')}
           />
           <SliderField
-            label="Smoke mask threshold"
+            label="Smoke threshold"
             value={form.smoke_mask_threshold}
             onChange={(v) => setField('smoke_mask_threshold', v)}
             disabled={!isAdmin}
+            hint="How strong smoke must be before it is reported. 0.50 is the tested setting."
             min={RULES.smoke_mask_threshold.min}
             max={RULES.smoke_mask_threshold.max}
             errorId="err-smoke_mask_threshold"

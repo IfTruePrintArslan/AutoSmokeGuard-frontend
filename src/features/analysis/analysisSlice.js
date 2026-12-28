@@ -116,34 +116,21 @@ export function resolveDisplaySettings(settings, system) {
   }
 }
 
-// Ends of the confidence band the slider drives. The API itself is unbounded
-// at the boundary and the server clamps to [0.05, 0.95]; this narrower band
-// is a product decision about what the slider is allowed to ask for, not a
-// documented contract range.
-export const CONFIDENCE_MIN = 0.15
-export const CONFIDENCE_MAX = 0.75
-
 // Pure mapper: UI settings -> the contract's POST /api/analyze `settings` shape.
 //
 // `sensitivity` is a STRICTNESS dial, matching the track's Low | Balanced |
-// Strict labelling left-to-right: turning it up must make the run *harder*
-// to trip, never easier. It therefore maps LINEARLY and ASCENDING onto
-// `confidence_threshold`:
-//   sensitivity=0   -> confidence_threshold=0.15 (loosest, most false positives)
-//   sensitivity=100 -> confidence_threshold=0.75 (strictest, highest bar)
-// The server derives `smoke_mask_threshold` from the raw `sensitivity` it is
-// sent and must use the same direction (0 -> 0.25 .. 100 -> 0.75 ascending);
-// the contract has no client-settable field for it, so it is not sent here.
+// Strict labelling left-to-right: 0 = Low, 50 = Balanced, 100 = Strict. Only
+// `sensitivity` is sent. The server turns it into
+// `smoke_mask_threshold` = 0.25 + sensitivity / 100 * 0.50, which decides how
+// strong smoke has to be before it is reported. `confidence_threshold` is the
+// vehicle threshold and is left to the admin's system settings, so a stricter
+// slider never loses vehicles.
 export function toApiSettings(settings) {
   // Only fields the user actually changed (non-null) are sent; everything
   // else is left for the server to take from the admin's system settings.
   const out = {}
   if (settings.sensitivity != null) {
-    const clampedSensitivity = Math.min(100, Math.max(0, settings.sensitivity))
-    out.confidence_threshold = Number(
-      (CONFIDENCE_MIN + (clampedSensitivity / 100) * (CONFIDENCE_MAX - CONFIDENCE_MIN)).toFixed(2)
-    )
-    out.sensitivity = clampedSensitivity
+    out.sensitivity = Math.min(100, Math.max(0, settings.sensitivity))
   }
   const rate = frameSamplingToRate(settings.frameSampling)
   if (rate != null) out.frame_sample_rate = rate

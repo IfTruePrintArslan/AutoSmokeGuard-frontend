@@ -1276,3 +1276,34 @@ describe('original video playback on a result', () => {
     expect(video()).not.toBeNull()
   })
 })
+
+describe('AnalysisDetailView backup smoke detector notice', () => {
+  const sentence = 'This file was checked with the backup smoke detector, which is less accurate.'
+
+  async function show(smokeDetector) {
+    api.apiGet.mockResolvedValue({ ...doneDetail, smoke_detector: smokeDetector })
+    renderAnalysisDetail('a1')
+    await screen.findByText('Overall severity')
+  }
+
+  it('says so, with the server note', async () => {
+    await show({ source: 'dbnet', backup: true, note: 'The main detector was not available.' })
+    const notice = screen.getByTestId('backup-detector-notice')
+    expect(notice).toHaveAttribute('role', 'status')
+    expect(notice.textContent).toBe(`${sentence} The main detector was not available.`)
+  })
+
+  it('says so without a note', async () => {
+    await show({ source: 'classical', backup: true, note: '' })
+    expect(screen.getByTestId('backup-detector-notice').textContent).toBe(sentence)
+  })
+
+  it.each([
+    ['null', null],
+    ['missing', undefined],
+    ['not a backup', { source: 'smoke_map', backup: false, note: '' }],
+  ])('shows nothing when the detector information is %s', async (_, smokeDetector) => {
+    await show(smokeDetector)
+    expect(screen.queryByTestId('backup-detector-notice')).not.toBeInTheDocument()
+  })
+})
