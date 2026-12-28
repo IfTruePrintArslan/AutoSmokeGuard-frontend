@@ -434,8 +434,8 @@ export default function UploadPage() {
                 <span>Strict</span>
               </div>
               <p className="text-[11px] text-muted mt-1.5">
-                Stricter requires higher-confidence, more visually distinct smoke before flagging a
-                detection. You get fewer results and fewer false positives.
+                Strict reports only strong, clearly visible smoke, with fewer false alarms. Low also
+                reports weak smoke.
               </p>
             </div>
 

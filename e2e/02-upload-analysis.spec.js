@@ -3,7 +3,7 @@ import { test, expect, DEMO_AUTH, SAMPLE, readFileHead } from './fixtures.js'
 test.use({ storageState: DEMO_AUTH })
 
 // This is the core journey: upload a real file, watch it actually upload,
-// start a real analysis against the real YOLO + U-Net pipeline, watch
+// start a real analysis against the real pipeline, watch
 // progress actually advance, then verify the results render for real
 // (not just that elements exist — that a broken image URL would still pass).
 
@@ -16,7 +16,7 @@ test.describe('Upload and analysis', () => {
 
     // Queue row appears and shows real progress before settling as uploaded.
     const queueCard = page.locator('.card', { hasText: 'Upload queue' })
-    await expect(queueCard.getByText('sample_truck_smoking.mp4')).toBeVisible()
+    await expect(queueCard.getByText('sample_stack_smoking_real.mp4')).toBeVisible()
 
     const startBtn = page.getByRole('button', { name: /start analysis|starting/i })
     await expect(startBtn).toBeEnabled({ timeout: 60_000 })

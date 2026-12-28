@@ -342,13 +342,16 @@ describe('HistoryPage', () => {
     expect(screen.getByRole('combobox', { name: /filter by severity/i })).toHaveTextContent('None')
   })
 
-  it('sends vehicle_type=vehicle from the URL and offers a "Vehicle (type unknown)" option', async () => {
+  it.each([
+    ['vehicle', 'Vehicle (type unknown)'],
+    ['unidentified', 'Vehicle not identified'],
+  ])('sends vehicle_type=%s from the URL and offers a "%s" option', async (value, label) => {
     api.apiGet.mockResolvedValue({ count: 0, page: 1, pages: 1, page_size: 10, results: [] })
-    renderHistoryPage('/history?vehicle_type=vehicle')
+    renderHistoryPage(`/history?vehicle_type=${value}`)
 
     await waitFor(() => expect(api.apiGet).toHaveBeenCalled())
-    expect(api.apiGet.mock.calls[0][0]).toContain('vehicle_type=vehicle')
-    expect(screen.getByRole('combobox', { name: /filter by vehicle type/i })).toHaveTextContent('Vehicle (type unknown)')
+    expect(api.apiGet.mock.calls[0][0]).toContain(`vehicle_type=${value}`)
+    expect(screen.getByRole('combobox', { name: /filter by vehicle type/i })).toHaveTextContent(label)
   })
 
   it('deep link to an out-of-range page clamps to the last page with no request storm (B-RB-1)', async () => {

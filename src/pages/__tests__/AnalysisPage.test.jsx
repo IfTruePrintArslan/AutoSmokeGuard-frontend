@@ -1111,6 +1111,79 @@ describe('AnalysisPage plate reading', () => {
   })
 })
 
+describe('AnalysisPage smoke without a vehicle', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const lone = (frame_number, intensity, severity) => ({
+    ...doneDetail.vehicles[0],
+    vehicle_id: `u${frame_number}`,
+    vehicle_type: 'unidentified',
+    vehicle_type_label: 'Vehicle not identified',
+    identified_vehicle_id: null,
+    confidence: null,
+    frame_number,
+    timestamp_seconds: frame_number / 15,
+    smoke: { ...doneDetail.vehicles[0].smoke, intensity, severity },
+  })
+  const findingDetail = (over = {}) => ({
+    ...doneDetail,
+    total_vehicles: 0,
+    total_smoke: 3,
+    vehicles: [lone(30, 0.48, 'low'), lone(75, 0.76, 'high'), lone(105, 0.6, 'moderate')],
+    identified_vehicles: [],
+    plate_run: { status: 'ran', reason: '', counts: {} },
+    preview_url: '/media/preview.jpg',
+    annotated_frames: ['/media/frames/frame_000030.jpg', '/media/frames/frame_000075.jpg?sig=1'],
+    ...over,
+  })
+  const card = async () => (await screen.findByRole('heading', { name: 'Smoke without a vehicle' })).closest('.card')
+
+  it('is one entry with the picture of its strongest frame, and one row in the table', async () => {
+    api.apiGet.mockResolvedValue(findingDetail())
+    renderAnalysisDetail('a1')
+    const entry = await card()
+    expect(entry).toHaveTextContent('Vehicle not identified')
+    expect(entry).toHaveTextContent('High0.76')
+    expect(entry).toHaveTextContent('On 3 frames from 2.0s to 7.0s, strongest at 5.0s.')
+    expect(within(entry).getByRole('img')).toHaveAttribute('src', expect.stringContaining('/media/frames/frame_000075.jpg'))
+
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent('Vehicle not identified75')
+    expect(rows[0]).toHaveTextContent('High0.76')
+    expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument()
+
+    fireEvent.click(within(entry).getByRole('button'))
+    expect(screen.getByRole('img', { name: 'Annotated frame 2 of 2' })).toBeInTheDocument()
+  })
+
+  it('does not hide the vehicles beside it', async () => {
+    const bus = { ...doneDetail.vehicles[0], vehicle_id: 'b1', vehicle_type: 'bus', vehicle_type_label: 'Bus', smoke: null }
+    api.apiGet.mockResolvedValue(findingDetail({ vehicles: [bus, ...findingDetail().vehicles, { ...bus, vehicle_id: 'b2', frame_number: 110 }] }))
+    renderAnalysisDetail('a1')
+    await card()
+    expect(within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.firstChild.textContent)).toEqual(['Bus', 'Vehicle not identified', 'Bus'])
+  })
+
+  it('in a photo it has no times, and the main picture stands in for a missing one', async () => {
+    api.apiGet.mockResolvedValue(findingDetail({
+      media: { ...doneDetail.media, media_type: 'image' }, total_smoke: 1, vehicles: [lone(0, 0.6, 'moderate')], annotated_frames: [],
+    }))
+    renderAnalysisDetail('a1')
+    const entry = await card()
+    expect(entry).toHaveTextContent('Moderate0.60')
+    expect(entry).not.toHaveTextContent('frame')
+    expect(within(entry).getByRole('img')).toHaveAttribute('src', expect.stringContaining('/media/preview.jpg'))
+  })
+
+  it('there is no such card without such smoke', async () => {
+    api.apiGet.mockResolvedValue(doneDetail)
+    renderAnalysisDetail('a1')
+    expect(await screen.findByRole('cell', { name: 'Car' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Smoke without a vehicle' })).not.toBeInTheDocument()
+  })
+})
+
 describe('original video playback on a result', () => {
   const show = async (detail) => {
     api.apiGet.mockImplementation((path) =>
@@ -1201,5 +1274,48 @@ describe('original video playback on a result', () => {
     expect(screen.queryByText(fallback)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(video()).not.toBeNull()
+  })
+})
+
+describe('AnalysisDetailView backup smoke detector notice', () => {
+  const sentence = 'This file was checked with the backup smoke detector, which is less accurate.'
+
+  async function show(smokeDetector) {
+    api.apiGet.mockResolvedValue({ ...doneDetail, smoke_detector: smokeDetector })
+    renderAnalysisDetail('a1')
+    await screen.findByText('Overall severity')
+  }
+
+  it('says so, with the server note', async () => {
+    await show({ source: 'dbnet', backup: true, note: 'The main detector was not available.' })
+    const notice = screen.getByTestId('backup-detector-notice')
+    expect(notice).toHaveAttribute('role', 'status')
+    expect(notice.textContent).toBe(`${sentence} The main detector was not available.`)
+  })
+
+  it('says so without a note', async () => {
+    await show({ source: 'classical', backup: true, note: '' })
+    expect(screen.getByTestId('backup-detector-notice').textContent).toBe(sentence)
+  })
+
+  it('shows only the note when the main detector ran', async () => {
+    await show({ source: 'smoke_map', backup: true, note: 'The vehicle detector was not available.' })
+    const notice = screen.getByTestId('backup-detector-notice')
+    expect(notice.textContent).toBe('The vehicle detector was not available.')
+    expect(notice.textContent).not.toContain(sentence)
+  })
+
+  it('shows no notice when the main detector ran and there is no note', async () => {
+    await show({ source: 'smoke_map', backup: true, note: '' })
+    expect(screen.queryByTestId('backup-detector-notice')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['null', null],
+    ['missing', undefined],
+    ['not a backup', { source: 'smoke_map', backup: false, note: '' }],
+  ])('shows nothing when the detector information is %s', async (_, smokeDetector) => {
+    await show(smokeDetector)
+    expect(screen.queryByTestId('backup-detector-notice')).not.toBeInTheDocument()
   })
 })

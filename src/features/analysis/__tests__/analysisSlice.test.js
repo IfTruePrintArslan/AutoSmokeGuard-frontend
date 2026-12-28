@@ -24,8 +24,6 @@ import reducer, {
   selectPollConnectionLost,
   isTerminalStatus,
   POLL_FAILURE_THRESHOLD,
-  CONFIDENCE_MIN,
-  CONFIDENCE_MAX,
 } from '../analysisSlice'
 import * as api from '../../../lib/api'
 
@@ -63,39 +61,19 @@ function statusObj(job_id, overrides = {}) {
 describe('toApiSettings sensitivity mapping (D7)', () => {
   const base = { frameSampling: 'every5', autoPdf: true }
 
-  it('maps the slider ASCENDING onto confidence_threshold — higher = stricter', () => {
-    // The track reads Low | Balanced | Strict left to right, so the right
-    // hand end must be the HIGHEST bar, not the loosest one. Getting this
-    // backwards makes the "Strict" setting the most false-positive-prone
-    // configuration the API allows, in output framed as evidence.
-    expect(toApiSettings({ ...base, sensitivity: 0 }).confidence_threshold).toBe(CONFIDENCE_MIN)
-    expect(toApiSettings({ ...base, sensitivity: 100 }).confidence_threshold).toBe(CONFIDENCE_MAX)
-    expect(toApiSettings({ ...base, sensitivity: 0 }).confidence_threshold).toBe(0.15)
-    expect(toApiSettings({ ...base, sensitivity: 100 }).confidence_threshold).toBe(0.75)
-  })
-
-  it('is strictly monotonic increasing across the whole track', () => {
-    const thresholds = [0, 10, 25, 50, 68, 75, 90, 100].map(
-      (sensitivity) => toApiSettings({ ...base, sensitivity }).confidence_threshold
-    )
-    for (let i = 1; i < thresholds.length; i += 1) {
-      expect(thresholds[i]).toBeGreaterThan(thresholds[i - 1])
+  it('sends only the raw sensitivity, never the vehicle threshold', () => {
+    for (const sensitivity of [0, 50, 68, 100]) {
+      // The server derives smoke_mask_threshold from this value, so it has to
+      // arrive un-inverted: 0 = Low, 100 = Strict.
+      expect(toApiSettings({ sensitivity, frameSampling: null, autoPdf: null })).toEqual({ sensitivity })
     }
   })
 
-  it('puts the midpoint at 0.45 and passes the raw sensitivity through unchanged', () => {
-    const mapped = toApiSettings({ ...base, sensitivity: 50 })
-    expect(mapped.confidence_threshold).toBe(0.45)
-    // The server derives smoke_mask_threshold from this value and must use
-    // the same direction, so it has to arrive un-inverted.
-    expect(mapped.sensitivity).toBe(50)
-  })
-
-  it('clamps out-of-range slider values before mapping', () => {
-    expect(toApiSettings({ ...base, sensitivity: -20 }).confidence_threshold).toBe(0.15)
-    expect(toApiSettings({ ...base, sensitivity: 900 }).confidence_threshold).toBe(0.75)
+  it('clamps out-of-range slider values', () => {
+    expect(toApiSettings({ ...base, sensitivity: -20 }).sensitivity).toBe(0)
+    expect(toApiSettings({ ...base, sensitivity: 900 }).sensitivity).toBe(100)
     // An untouched (null/undefined) slider sends nothing at all.
-    expect(toApiSettings({ ...base, sensitivity: undefined })).not.toHaveProperty('confidence_threshold')
+    expect(toApiSettings({ ...base, sensitivity: undefined })).not.toHaveProperty('sensitivity')
   })
 
   it('maps frame sampling and the pdf toggle, and omits presentational toggles', () => {

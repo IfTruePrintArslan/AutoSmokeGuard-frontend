@@ -123,6 +123,6 @@ test.describe('Dashboard', () => {
         },
         { timeout: 20_000, intervals: [50, 100, 150, 250, 400] }
       )
-      .toContain('sample_truck_smoking.mp4')
+      .toContain('sample_stack_smoking_real.mp4')
   })
 })

@@ -24,8 +24,8 @@ test.describe('History', () => {
       {},
       {
         accessToken: auth.access,
-        mediaPath: SAMPLE.busSmoking,
-        filename: 'sample_truck_smoking.jpg',
+        mediaPath: SAMPLE.carSmoking,
+        filename: 'sample_coldstart_smoking_real.jpg',
         tag: 'history-search',
       }
     )
@@ -74,14 +74,14 @@ test.describe('History', () => {
     await expect(page).not.toHaveURL(/severity=/)
 
     // --- Search by filename -----------------------------------------------
-    await page.locator('#history-search').fill('sample_truck_smoking')
+    await page.locator('#history-search').fill('sample_coldstart_smoking')
     await page.waitForTimeout(400) // debounce
-    await expect(page).toHaveURL(/search=sample_truck_smoking/)
+    await expect(page).toHaveURL(/search=sample_coldstart_smoking/)
     const searchRows = dataRows()
     await expect(searchRows).not.toHaveCount(0)
     const count = await searchRows.count()
     for (let i = 0; i < count; i++) {
-      await expect(searchRows.nth(i)).toContainText('sample_truck_smoking')
+      await expect(searchRows.nth(i)).toContainText('sample_coldstart_smoking')
     }
     await page.locator('#history-search').fill('')
     await page.waitForTimeout(400)

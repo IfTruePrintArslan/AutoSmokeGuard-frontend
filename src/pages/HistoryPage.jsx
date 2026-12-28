@@ -52,6 +52,7 @@ const VEHICLE_OPTIONS = [
   { value: 'bus', label: 'Bus' },
   { value: 'truck', label: 'Truck' },
   { value: 'vehicle', label: 'Vehicle (type unknown)' },
+  { value: 'unidentified', label: 'Vehicle not identified' },
 ]
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
