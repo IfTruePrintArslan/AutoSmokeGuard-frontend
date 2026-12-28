@@ -850,15 +850,19 @@ function AnalysisDetailView({ analysisId }) {
         </div>
       </div>
 
-      {detail.smoke_detector?.backup === true && (
+      {detail.smoke_detector?.backup === true &&
+        (detail.smoke_detector.source !== 'smoke_map' || detail.smoke_detector.note) && (
         <div
           role="status"
           data-testid="backup-detector-notice"
           className="rounded-[11px] border border-mod/40 bg-mod-bg px-[18px] py-3 text-[13px]"
         >
           <p>
-            This file was checked with the backup smoke detector, which is less accurate.
-            {detail.smoke_detector.note ? ` ${detail.smoke_detector.note}` : ''}
+            {detail.smoke_detector.source === 'smoke_map'
+              ? detail.smoke_detector.note
+              : `This file was checked with the backup smoke detector, which is less accurate.${
+                  detail.smoke_detector.note ? ` ${detail.smoke_detector.note}` : ''
+                }`}
           </p>
         </div>
       )}

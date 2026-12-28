@@ -1298,6 +1298,18 @@ describe('AnalysisDetailView backup smoke detector notice', () => {
     expect(screen.getByTestId('backup-detector-notice').textContent).toBe(sentence)
   })
 
+  it('shows only the note when the main detector ran', async () => {
+    await show({ source: 'smoke_map', backup: true, note: 'The vehicle detector was not available.' })
+    const notice = screen.getByTestId('backup-detector-notice')
+    expect(notice.textContent).toBe('The vehicle detector was not available.')
+    expect(notice.textContent).not.toContain(sentence)
+  })
+
+  it('shows no notice when the main detector ran and there is no note', async () => {
+    await show({ source: 'smoke_map', backup: true, note: '' })
+    expect(screen.queryByTestId('backup-detector-notice')).not.toBeInTheDocument()
+  })
+
   it.each([
     ['null', null],
     ['missing', undefined],
