@@ -803,7 +803,8 @@ function AnalysisDetailView({ analysisId }) {
 
   const filteredVehicles = severityFilter === 'all'
     ? detections
-    : detections.filter((v) => (v.smoke ? v.smoke.severity : 'none') === severityFilter)
+    // Filtered before folding: smoke without a vehicle is found by the severity of any of its frames.
+    : foldUnidentified(vehicles.filter((v) => (v.smoke ? v.smoke.severity : 'none') === severityFilter)).rows
   const totalPages = Math.max(1, Math.ceil(filteredVehicles.length / tablePageSize))
   const safePage = Math.min(tablePage, totalPages)
   const pageStart = (safePage - 1) * tablePageSize
