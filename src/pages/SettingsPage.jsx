@@ -217,6 +217,13 @@ const FIELDS = [
   'plate_reading_enabled', 'plate_confidence_threshold',
 ]
 
+// The name the server gives; an older server only says whether the smoke map runs.
+function activeDetector(runtime) {
+  if (runtime.smoke_detector) return runtime.smoke_detector
+  if (runtime.smoke_map === true) return 'Smoke map (DINOv3)'
+  return runtime.smoke_map === false ? 'Backup: SmokeUNet' : ''
+}
+
 export default function SettingsPage() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
@@ -644,17 +651,23 @@ export default function SettingsPage() {
           <div className="card-head">
             <div>
               <h2>Runtime</h2>
-              <div className="sub">Read-only. Reflects the currently loaded ML backend.</div>
+              <div className="sub">Read-only. What a new analysis uses.</div>
             </div>
           </div>
           <div className="p-[18px] grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
             <StatChip label="Device" value={data.runtime.device} />
-            <StatChip label="Segmenter" value={data.runtime.segmenter_mode} />
+            {activeDetector(data.runtime) && (
+              <div className="col-span-2">
+                <StatChip label="Smoke detector" value={activeDetector(data.runtime)} />
+              </div>
+            )}
+            <StatChip label="Backup segmenter" value={data.runtime.segmenter_mode} />
             <StatChip label="YOLO weights" value={data.runtime.yolo_weights_present ? 'Present' : 'Missing'} />
-            <StatChip label="Segmenter weights" value={data.runtime.segmenter_weights_present ? 'Present' : 'Missing'} />
+            <StatChip label="Backup weights" value={data.runtime.segmenter_weights_present ? 'Present' : 'Missing'} />
             <StatChip label="Worker threads" value={data.runtime.worker_threads} />
             {data.runtime.model_metrics ? (
               <>
+                <p className="col-span-full text-[11.5px] text-muted">Scores of the backup model SmokeUNet, not of the smoke map.</p>
                 <StatChip label="Dice" value={fmtMetric(data.runtime.model_metrics.dice)} />
                 <StatChip label="IoU" value={fmtMetric(data.runtime.model_metrics.iou)} />
                 <StatChip label="Pixel accuracy" value={fmtMetric(data.runtime.model_metrics.pixel_accuracy)} />

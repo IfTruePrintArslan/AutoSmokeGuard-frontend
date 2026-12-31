@@ -180,6 +180,8 @@ describe('UploadPage', () => {
     expect(screen.queryByRole('combobox', { name: /detection model/i })).not.toBeInTheDocument()
     expect(screen.getByText('YOLO11n')).toBeInTheDocument()
 
+    expect(screen.queryByText(/only one detection model/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/may also use a second vehicle detector/i)).toBeInTheDocument()
     expect(screen.getByLabelText('Auto-generate PDF report')).toBeInTheDocument()
     expect(screen.queryByLabelText(/license plate redaction/i)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/night-mode enhancement/i)).not.toBeInTheDocument()

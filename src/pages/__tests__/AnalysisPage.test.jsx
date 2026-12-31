@@ -1157,6 +1157,37 @@ describe('AnalysisPage smoke without a vehicle', () => {
     expect(screen.getByRole('img', { name: 'Annotated frame 2 of 2' })).toBeInTheDocument()
   })
 
+  it('is found by the filter of each severity it has, not only of its strongest frame', async () => {
+    api.apiGet.mockResolvedValue(findingDetail())
+    renderAnalysisDetail('a1')
+    await card()
+    const rows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    const filter = screen.getByLabelText('Filter detections by severity')
+
+    fireEvent.change(filter, { target: { value: 'moderate' } })
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toHaveTextContent('Vehicle not identified105')
+    expect(screen.queryByText('No detections match this filter.')).not.toBeInTheDocument()
+
+    fireEvent.change(filter, { target: { value: 'none' } })
+    expect(screen.getByText('No detections match this filter.')).toBeInTheDocument()
+  })
+
+  it('is not called a smoking vehicle without a plate', async () => {
+    api.apiGet.mockResolvedValue(findingDetail())
+    renderAnalysisDetail('a1')
+    expect(await screen.findByText('Smoke was found, but it could not be assigned to a vehicle.')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['No smoking vehicle was found.', [{ ...doneDetail.vehicles[0], smoke: null }]],
+    ['No smoking vehicles with a plate to show.', doneDetail.vehicles],
+  ])('says "%s" where the card lists nobody', async (text, vehicles) => {
+    api.apiGet.mockResolvedValue(findingDetail({ vehicles }))
+    renderAnalysisDetail('a1')
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
   it('does not hide the vehicles beside it', async () => {
     const bus = { ...doneDetail.vehicles[0], vehicle_id: 'b1', vehicle_type: 'bus', vehicle_type_label: 'Bus', smoke: null }
     api.apiGet.mockResolvedValue(findingDetail({ vehicles: [bus, ...findingDetail().vehicles, { ...bus, vehicle_id: 'b2', frame_number: 110 }] }))

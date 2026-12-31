@@ -192,6 +192,20 @@ describe('SettingsPage', () => {
     expect(pixelChip).toHaveTextContent('0.91')
   })
 
+  it.each([
+    [{ smoke_detector: 'Backup: SmokeUNet', smoke_map: false }, 'Backup: SmokeUNet'],
+    [{ smoke_map: true }, 'Smoke map (DINOv3)'],
+  ])('names the active smoke detector and whose scores it shows (%o)', async (runtime, name) => {
+    api.apiGet.mockResolvedValueOnce({
+      ...settingsPayload,
+      runtime: { device: 'mps', segmenter_mode: 'unet', model_metrics: { dice: 0.78, iou: 0.64, pixel_accuracy: 0.97 }, ...runtime },
+    })
+    renderSettingsPage('admin')
+
+    expect((await screen.findByText('Smoke detector')).parentElement).toHaveTextContent(name)
+    expect(screen.getByText('Scores of the backup model SmokeUNet, not of the smoke map.')).toBeInTheDocument()
+  })
+
   // ── B-L6-6: client-side validation ──────────────────────────────────────
 
   describe('client-side validation (B-L6-6)', () => {

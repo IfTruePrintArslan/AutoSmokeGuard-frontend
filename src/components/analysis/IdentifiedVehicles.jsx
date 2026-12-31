@@ -149,6 +149,14 @@ function VehicleRow({ analysisId, vehicle, label, smoke, editing, onEdit, onClos
   )
 }
 
+// Why the card lists nobody: no smoke at all, smoke of no known vehicle, or vehicles without a plate.
+function noneListed(detections) {
+  const smoke = detections.filter((d) => d?.smoke)
+  if (!smoke.length) return 'No smoking vehicle was found.'
+  if (smoke.every((d) => d.vehicle_type === 'unidentified')) return 'Smoke was found, but it could not be assigned to a vehicle.'
+  return 'No smoking vehicles with a plate to show.'
+}
+
 // The "Identified vehicles" card: one row per distinct smoking vehicle with its
 // severity on its strongest frame (from the `detections`, as the marked-up picture
 // shows it), its number plate, status chip and an inline editor (no modal).
@@ -194,7 +202,7 @@ export default function IdentifiedVehicles({ analysisId, vehicles, detections, p
       </div>
     )
   } else if (smoking.length === 0) {
-    body = <p className="px-[18px] py-4 text-[13px] text-muted">No smoking vehicles with a plate to show.</p>
+    body = <p className="px-[18px] py-4 text-[13px] text-muted">{noneListed(asRows(detections))}</p>
   } else {
     body = (
       <ul aria-label="Identified vehicles">

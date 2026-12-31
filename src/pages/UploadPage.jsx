@@ -404,10 +404,7 @@ export default function UploadPage() {
             </div>
           </div>
           <div className="pt-1.5 pb-[18px] px-[18px]">
-            {/* Only one detection model actually runs server-side — a
-                multi-option select implied a choice that did not exist
-                (every option silently ran the same model). Shown as a
-                plain, accurately-labelled read-out instead of a fake
+            {/* The user does not choose the models, so this is a read-out, not a
                 picker. */}
             <label id="detection-model-label" className="block text-[12.5px] font-[560] text-[#d4d4d4] mt-4 mb-2">Detection model</label>
             <div
@@ -416,7 +413,7 @@ export default function UploadPage() {
             >
               {detectorLabel}
             </div>
-            <p className="text-[11px] text-muted mt-1.5">Only one detection model is currently available.</p>
+            <p className="text-[11px] text-muted mt-1.5">Chosen by the system. Videos may also use a second vehicle detector, and smoke is found by a separate model.</p>
 
             <label className="block text-[12.5px] font-[560] text-[#d4d4d4] mt-4 mb-2">Smoke sensitivity</label>
             <div className="pt-1.5 px-0.5">
