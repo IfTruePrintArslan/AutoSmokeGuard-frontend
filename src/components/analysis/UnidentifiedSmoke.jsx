@@ -9,7 +9,7 @@ function seenOn({ row, frames, from, to }) {
   return `On ${frames} frames from ${fmtFixed(from, 1, 's')} to ${fmtFixed(to, 1, 's')}, strongest at ${fmtFixed(row.timestamp_seconds, 1, 's')}.`
 }
 
-// Smoke that belongs to no detected vehicle: one entry with the picture of its strongest
+// Smoke that could not be assigned to a detected vehicle: one entry with the picture of its strongest
 // frame, on however many video frames it is.
 export default function UnidentifiedSmoke({ finding, picture, isImage, onOpen, onImageError }) {
   const { row } = finding
@@ -18,7 +18,7 @@ export default function UnidentifiedSmoke({ finding, picture, isImage, onOpen, o
     <div className="card overflow-hidden">
       <div className="card-head">
         <h2 className="text-[13.5px] font-semibold">Smoke without a vehicle</h2>
-        <span className="sub">Belongs to none of the detected vehicles and is not counted as one</span>
+        <span className="sub">Could not be assigned to one of the detected vehicles and is not counted as one</span>
       </div>
       <div className="flex flex-wrap items-center gap-4 px-[18px] py-3.5">
         {picture && (
