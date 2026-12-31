@@ -359,6 +359,19 @@ function AnalysisIndexView() {
 }
 
 /* ───────────────────────── Detail view ───────────────────────── */
+// The backend can send a smoke_detector note while backup is false (the smoke map
+// ran, but a step did not). Then the note is the whole notice.
+function backupNoticeText(smokeDetector) {
+  if (!smokeDetector) return null
+  if (smokeDetector.backup === true) {
+    if (smokeDetector.source === 'smoke_map') return smokeDetector.note || null
+    return `This file was checked with the backup smoke detector, which is less accurate.${
+      smokeDetector.note ? ` ${smokeDetector.note}` : ''
+    }`
+  }
+  return typeof smokeDetector.note === 'string' && smokeDetector.note ? smokeDetector.note : null
+}
+
 function AnalysisDetailView({ analysisId }) {
   const dispatch = useDispatch()
   const navigate = useNavigate()
@@ -850,20 +863,13 @@ function AnalysisDetailView({ analysisId }) {
         </div>
       </div>
 
-      {detail.smoke_detector?.backup === true &&
-        (detail.smoke_detector.source !== 'smoke_map' || detail.smoke_detector.note) && (
+      {backupNoticeText(detail.smoke_detector) && (
         <div
           role="status"
           data-testid="backup-detector-notice"
           className="rounded-[11px] border border-mod/40 bg-mod-bg px-[18px] py-3 text-[13px]"
         >
-          <p>
-            {detail.smoke_detector.source === 'smoke_map'
-              ? detail.smoke_detector.note
-              : `This file was checked with the backup smoke detector, which is less accurate.${
-                  detail.smoke_detector.note ? ` ${detail.smoke_detector.note}` : ''
-                }`}
-          </p>
+          <p>{backupNoticeText(detail.smoke_detector)}</p>
         </div>
       )}
 

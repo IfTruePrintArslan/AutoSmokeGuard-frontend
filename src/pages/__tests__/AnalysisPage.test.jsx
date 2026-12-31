@@ -1318,4 +1318,16 @@ describe('AnalysisDetailView backup smoke detector notice', () => {
     await show(smokeDetector)
     expect(screen.queryByTestId('backup-detector-notice')).not.toBeInTheDocument()
   })
+
+  it('shows the note alone when the smoke map ran without the movement step', async () => {
+    await show({ source: 'smoke_map', backup: false, note: 'The step that looks at movement did not run, so faint smoke may be missed.' })
+    const notice = screen.getByTestId('backup-detector-notice')
+    expect(notice.textContent).toBe('The step that looks at movement did not run, so faint smoke may be missed.')
+    expect(notice.textContent).not.toContain('backup smoke detector')
+  })
+
+  it('shows no notice when there is no backup and the note is empty', async () => {
+    await show({ source: 'smoke_map', backup: false, note: '' })
+    expect(screen.queryByTestId('backup-detector-notice')).not.toBeInTheDocument()
+  })
 })

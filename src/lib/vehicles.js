@@ -1,7 +1,7 @@
-// How the pages name a vehicle, and how they show smoke that belongs to none.
+// How the pages name a vehicle, and how they show smoke that could not be assigned to one.
 import { finiteOr } from './safe'
 
-// The `vehicle_type` of smoke that no detected vehicle owns.
+// The `vehicle_type` of smoke that could not be assigned to a detected vehicle.
 const UNIDENTIFIED = 'unidentified'
 
 // The server's label ("Vehicle not identified"), or the type itself where an answer has no label.
