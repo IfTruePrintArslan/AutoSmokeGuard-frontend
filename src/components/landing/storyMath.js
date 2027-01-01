@@ -84,3 +84,37 @@ export function copyOpacity(i, q) {
   if (q < i) return ramp(q, i - 0.24, i - 0.02)
   return 1 - ramp(q, i + 0.5, i + 0.64)
 }
+
+/** Exponential ease-out that really ends at 1. */
+export const outExpo = (t, k = 6) => (1 - 2 ** (-k * clamp01(t))) / (1 - 2 ** -k)
+
+/**
+ * How far something has come in, 0 to 1: it starts when `y` (its place on the
+ * page) is `from` of a screen below the top, and is done at `to`. Anything
+ * above that is done too, so a jump down the page never leaves a gap.
+ */
+export function arrive(y, scroll, viewport, from = 0.9, to = 0.52) {
+  const t = (from * viewport - (y - scroll)) / ((from - to) * viewport)
+  return Number.isFinite(t) ? outExpo(t, 5) : 1
+}
+
+/**
+ * Splits 0 to 1 over the groups of a field, one after the other, and returns
+ * how far each one is. Larger groups take longer, but far from in proportion:
+ * the small one is the point of the picture.
+ */
+export function groupProgress(t, counts, gap = 0.04) {
+  const weights = counts.map((n) => n ** 0.35)
+  const room = 1 - gap * (counts.length - 1)
+  const sum = weights.reduce((a, b) => a + b, 0)
+  let start = 0
+  return weights.map((w) => {
+    const length = (w / sum) * room
+    const g = t >= 1 ? 1 : clamp01((t - start) / length)
+    start += length + gap
+    return g
+  })
+}
+
+/** Like `arrive` for the rows on a line: 0 until the tip is there, 1 `reach` further on. */
+export const afterTip = (tip, y, reach, delay = 0) => outExpo((tip - y) / reach - delay, 5)

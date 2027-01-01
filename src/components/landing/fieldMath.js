@@ -1,4 +1,5 @@
 // Geometry for a field of equal squares, one per item (no DOM).
+import { clamp01 } from './storyMath'
 
 /**
  * How many squares go in one line, and how many lines that takes. Wide fields
@@ -41,4 +42,28 @@ export function fieldRects(from, to, { cell, upright, perLine }) {
   add(whole, last - whole, 0, perLine)
   add(last, 1, 0, end)
   return rects
+}
+
+/**
+ * Squares arrive one after the other, `spread` of a group at a time. Of `n`
+ * squares at progress `g`: how many are in place, and how many have set off.
+ */
+export function inFlight(n, g, spread) {
+  const head = clamp01(g) * (1 + spread)
+  return {
+    settled: g >= 1 ? n : Math.max(0, Math.floor(n * (head - spread))),
+    started: Math.min(n, Math.ceil(n * head)),
+    /** 0 when square `i` sets off, 1 when it is in place. */
+    at: (i) => clamp01((head - i / n) / spread),
+  }
+}
+
+/** The outline of the first `count` squares, as points for a CSS polygon. */
+export function prefixPolygon(count, { cell, upright, perLine, lines }) {
+  const whole = Math.floor(count / perLine) * cell
+  const part = (count % perLine) * cell
+  const next = part ? whole + cell : whole
+  const far = Math.min(perLine, lines * perLine) * cell
+  const points = [[0, 0], [next, 0], [next, part], [whole, part], [whole, far], [0, far]]
+  return upright ? points : points.map(([a, b]) => [b, a])
 }
