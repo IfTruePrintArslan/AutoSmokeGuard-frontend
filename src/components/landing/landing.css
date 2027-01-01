@@ -496,7 +496,6 @@ html.lenis body {
   font-size: clamp(19px, 1.9vw, 30px);
   font-weight: 680;
   letter-spacing: -0.03em;
-  transition: color 320ms;
 }
 
 .lp-moving .lp-ladder[data-level='low'] [data-sev='low'],
@@ -926,7 +925,7 @@ html.lenis body {
   }
 
   .lp-turn h2 {
-    font-size: clamp(56px, 19vw, 150px);
+    font-size: clamp(50px, 16.4vw, 140px);
     line-height: 0.9;
     white-space: normal;
   }

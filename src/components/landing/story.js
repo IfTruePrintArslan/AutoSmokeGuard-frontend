@@ -2,7 +2,8 @@
 // position, the text, the marks over the picture and the 3D scene all move
 // from here. React only renders the markup; nothing in this file sets state.
 import Lenis from 'lenis'
-import { clamp01, copyOpacity, hull, ramp, severityAt, severityColorAt, storyPosition } from './storyMath'
+import { closedPath, topAt } from './scene/outline'
+import { clamp01, copyOpacity, ramp, severityAt, severityColorAt, storyPosition } from './storyMath'
 
 const STILL_TIME = 14
 const px = (n) => n.toFixed(1)
@@ -17,27 +18,6 @@ function canUseWebGL() {
   } catch {
     return false
   }
-}
-
-// A closed, rounded path around the projected plume.
-function contourPath(circles) {
-  if (circles.length < 3) return ''
-  const points = []
-  for (const c of circles) {
-    for (let k = 0; k < 10; k += 1) {
-      const a = (k / 10) * Math.PI * 2
-      points.push([c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r])
-    }
-  }
-  const h = hull(points)
-  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-  const start = mid(h[h.length - 1], h[0])
-  let d = `M${px(start[0])} ${px(start[1])}`
-  h.forEach((p, i) => {
-    const m = mid(p, h[(i + 1) % h.length])
-    d += `Q${px(p[0])} ${px(p[1])} ${px(m[0])} ${px(m[1])}`
-  })
-  return `${d}Z`
 }
 
 export function startStory(root, { reduced }) {
@@ -71,6 +51,9 @@ export function startStory(root, { reduced }) {
   const color = {}
   const vehicle = { x: 0, y: 0 }
   let smokeTagWidth = 100
+  let tagX = 0
+  let tagTop = 0
+  let smokeSeen = false
 
   const measure = () => {
     const y = window.scrollY
@@ -120,23 +103,24 @@ export function startStory(root, { reduced }) {
     show(marks.link, link > 0 ? leave : 0)
     show(marks.stem, ramp(q, 2.2, 2.4) * leave)
     show(marks.smokeTag, ramp(q, 2.2, 2.4) * leave)
-    if (smoke > 0 && leave > 0 && m.plume.length > 3) {
-      marks.contour.setAttribute('d', contourPath(m.plume))
+    if (smoke > 0 && leave > 0 && m.outline) {
+      marks.contour.setAttribute('d', closedPath(m.outline))
       // The smoke's tag sits above the outline, always clear of the
       // vehicle's tag, and the link joins the two.
-      const peak = m.plume.reduce((best, p) => (p.y - p.r < best.y - best.r ? p : best))
-      const top = peak.y - peak.r
+      const peak = m.outline.reduce((best, p) => (p[1] < best[1] ? p : best))
+      // The highest point can hop between two lobes; the tag follows it calmly.
+      const calm = smokeSeen && !reduced ? 0.06 : 1
+      tagX += (peak[0] - tagX) * calm
+      tagTop += (peak[1] - tagTop) * Math.max(calm, 0.12)
+      smokeSeen = true
       const tag = {
-        x: Math.max(12, Math.min(peak.x - 52, vehicle.x - smokeTagWidth - 44)),
-        y: Math.max(top - 46, 64),
+        x: Math.max(12, Math.min(tagX - 52, vehicle.x - smokeTagWidth - 44)),
+        y: Math.max(tagTop - 46, 64),
       }
       // On a phone there is no room beside the vehicle's tag: sit below it.
       const narrow = vehicle.x - tag.x - smokeTagWidth < 30
       if (narrow) tag.y = Math.max(tag.y, vehicle.y + 46)
-      const foot = Math.min(...m.plume.map((c) => {
-        const dx = tag.x + 14 - c.x
-        return Math.abs(dx) < c.r ? c.y - Math.sqrt(c.r * c.r - dx * dx) : Infinity
-      }), peak.y)
+      const foot = topAt(m.outline, tag.x + 14)
       place(marks.smokeTag, tag.x, tag.y)
       const from = { x: tag.x + smokeTagWidth, y: tag.y + 13 }
       const to = { x: vehicle.x, y: vehicle.y + 13 }
@@ -146,8 +130,11 @@ export function startStory(root, { reduced }) {
         ? `M${px(up)} ${px(tag.y)}C${px(up)} ${px(to.y)} ${px(up)} ${px(to.y)} ${px(to.x)} ${px(to.y)}`
         : `M${px(from.x)} ${px(from.y)}C${px(from.x + reach)} ${px(from.y)} ${px(to.x - reach)} ${px(to.y)} ${px(to.x)} ${px(to.y)}`)
       marks.link.style.strokeDashoffset = 1 - link
-      marks.stem.setAttribute('d', `M${px(tag.x + 14)} ${px(tag.y + 26)}V${px(foot + 2)}`)
+      const stem = Math.min(Math.max(foot[0], tag.x + 14), tag.x + smokeTagWidth - 14)
+      marks.stem.setAttribute('d', `M${px(stem)} ${px(tag.y + 26)}L${px(foot[0])} ${px(foot[1])}`)
     }
+
+    if (smoke === 0) smokeSeen = false
 
     show(marks.plate, plate)
     show(marks.plateTag, ramp(q, 4.1, 4.3) * (1 - ramp(q, 4.5, 4.66)))
@@ -204,7 +191,7 @@ export function startStory(root, { reduced }) {
       if (inter && scroll > inter.top - viewport && scroll < inter.top + inter.height) {
         const p = (scroll - inter.top + viewport) / (inter.height + viewport)
         drifts.forEach((el) => {
-          el.style.transform = `translate3d(${((p - 0.5) * Number(el.dataset.drift)).toFixed(3)}vw, 0, 0)`
+          el.style.transform = `translate3d(${((p - 0.5) * Number(el.dataset.drift) * (window.innerWidth < 900 ? 0.35 : 1)).toFixed(3)}vw, 0, 0)`
         })
       }
     }

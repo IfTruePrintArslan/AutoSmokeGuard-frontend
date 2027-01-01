@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { copyOpacity, hull, ramp, severityAt, storyPosition } from '../storyMath'
+import { copyOpacity, ramp, severityAt, severityColorAt, storyPosition } from '../storyMath'
 import { poseAt } from '../scene/camera'
+import { closedPath, createOutline, topAt } from '../scene/outline'
 
 const V = 1000
 // hero (one screen), two pinned steps, a long stretch of page, the close
@@ -71,7 +72,43 @@ describe('helpers', () => {
     expect([severityAt(2), severityAt(3.25), severityAt(3.45)]).toEqual(['low', 'moderate', 'high'])
   })
 
-  it('wraps points in their hull', () => {
-    expect(hull([[0, 0], [2, 0], [2, 2], [0, 2], [1, 1]])).toHaveLength(4)
+  it('shows the colour of the severity it names', () => {
+    const c = {}
+    severityColorAt(3.1, c)
+    expect(c.y).toBeCloseTo(0.87)
+    severityColorAt(3.25, c)
+    expect(c.z).toBeCloseTo(0.141)
+    severityColorAt(3.4, c)
+    expect(c.y).toBeCloseTo(0.443)
+  })
+})
+
+describe('the smoke outline', () => {
+  const circles = Array.from({ length: 40 }, (_, i) => ({ x: 100 + i * 10, y: 300 - i * 2, r: 15 + i * 1.5, a: 1 - i / 60 }))
+
+  it('follows the smoke and stays closed', () => {
+    const points = createOutline().trace(circles, 1)
+    for (const [x, y] of points) {
+      expect(x).toBeGreaterThan(80)
+      expect(x).toBeLessThan(570)
+      expect(y).toBeGreaterThan(130)
+      expect(y).toBeLessThan(330)
+    }
+    expect(closedPath(points)).toMatch(/^M[\d. -]+Q.*Z$/)
+  })
+
+  it('finds its upper edge, also for a tag beside it', () => {
+    const square = [[10, 10], [110, 10], [110, 90], [10, 90]]
+    expect(topAt(square, 50)).toEqual([50, 10])
+    expect(topAt(square, -40)).toEqual([22, 10])
+  })
+
+  it('moves calmly and gives nothing for no smoke', () => {
+    const outline = createOutline()
+    const before = outline.trace(circles, 1).map((p) => [...p])
+    const after = outline.trace(circles.map((c) => ({ ...c, r: c.r * 1.4 })), 0.04)
+    const moved = after.map((p, i) => Math.hypot(p[0] - before[i][0], p[1] - before[i][1]))
+    expect(Math.max(...moved)).toBeLessThan(30)
+    expect(outline.trace([], 1)).toBeNull()
   })
 })

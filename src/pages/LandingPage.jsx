@@ -109,8 +109,8 @@ export default function LandingPage() {
         <section data-step className="lp-turn">
           <div className="lp-pin">
             <h2>
-              <span data-drift="-26">A clip goes in.</span>{' '}
-              <span data-drift="26">A report comes out.</span>
+              <span data-drift="-18">A clip goes in.</span>{' '}
+              <span data-drift="18">A report comes out.</span>
             </h2>
           </div>
         </section>

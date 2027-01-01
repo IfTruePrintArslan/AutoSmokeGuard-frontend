@@ -1,9 +1,10 @@
 // Owns the renderer and the 3D objects. It has no loop of its own: the page's
 // single animation loop calls `render` with the story position.
 import { Color, LinearSRGBColorSpace, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
-import { createTruck, EXHAUST, PLATE, TRUCK_BOUNDS } from './truck'
+import { createTruck, PLATE, TRUCK_BOUNDS } from './truck'
 import { createRoad } from './road'
-import { createPlume, plumeAt } from './plume'
+import { createPlume } from './plume'
+import { createOutline } from './outline'
 import { poseAt } from './camera'
 import { severityColorAt, ramp } from '../storyMath'
 
@@ -68,26 +69,30 @@ export async function createScene(host, { onLost }) {
     return { x: (v.x * 0.5 + 0.5) * width, y: (0.5 - v.y * 0.5) * height, depth }
   }
 
-  const marks = { box: null, plume: [], exhaust: null, plate: null }
-  const measureMarks = (time) => {
+  const marks = { box: null, outline: null, plate: null }
+  const outline = createOutline()
+  let traced = 0
+  const measureMarks = (time, needOutline) => {
     let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity
     for (const c of corners) {
       const p = project(c.x, c.y, c.z)
       x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y)
     }
     marks.box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
-    marks.plume = []
-    const focal = height / (2 * Math.tan((FOV * Math.PI) / 360))
-    const at = {}
-    for (let i = 0; i < 11; i += 1) {
-      const life = 0.01 + (i / 10) * 0.74
-      plumeAt(life, at)
-      const p = project(at.x, Math.max(at.y, at.r * 0.55), at.z)
-      if (p.depth < 0.5) continue
-      const wobble = 1 + 0.07 * Math.sin(i * 1.9 - time * 1.1) + 0.05 * Math.sin(i * 3.1 + time * 0.8)
-      marks.plume.push({ x: p.x, y: p.y, r: (at.r * 1.02 * wobble * focal) / p.depth })
+    if (needOutline) {
+      const focal = height / (2 * Math.tan((FOV * Math.PI) / 360))
+      const density = plume.uniforms.uDensity.value
+      const spread = focal * (0.96 + 0.2 * density) // thick smoke is visible further out
+      const circles = plume.readPuffs().map((c) => {
+        const p = project(c.x, c.y, c.z)
+        return { x: p.x, y: p.y, r: (c.r * spread) / Math.max(p.depth, 0.5), a: p.depth > 0.5 ? c.a : 0 }
+      })
+      marks.outline = outline.trace(circles, 1 - Math.exp(-Math.min(0.05, Math.abs(time - traced)) * 2.2), 0.3 / (0.75 + 0.75 * density))
+      traced = time
+    } else {
+      marks.outline = null
+      outline.reset()
     }
-    marks.exhaust = project(EXHAUST.x, EXHAUST.y, EXHAUST.z)
     const half = PLATE.width / 2
     const ps = [[-half, -1], [half, -1], [half, 1], [-half, 1]].map(([z, s]) => project(PLATE.x, PLATE.y + (s * PLATE.height) / 2, z))
     const xs = ps.map((p) => p.x)
@@ -136,11 +141,12 @@ export async function createScene(host, { onLost }) {
     u.uLight.value = light
     u.uMark.value = marked
     u.uDark.value = ramp(q, 3.15, 3.45) * (1 - ramp(q, 3.7, 4))
-    u.uDensity.value = 0.72 - 0.3 * ramp(q, 1.5, 2) + 0.2 * ramp(q, 3.0, 3.2) + 1.0 * ramp(q, 3.25, 3.46)
-      - 1.24 * ramp(q, 3.6, 3.95) + 0.34 * ramp(q, 4.55, 5)
+    // Haze at low, a clear plume at moderate, a thick cloud at high.
+    u.uDensity.value = 0.72 - 0.56 * ramp(q, 1.5, 1.95) + 0.36 * ramp(q, 3.08, 3.2) + 1.25 * ramp(q, 3.28, 3.44)
+      - 1.3 * ramp(q, 3.6, 3.95) + 0.25 * ramp(q, 4.55, 5)
 
     renderer.render(scene, camera)
-    return measureMarks(time)
+    return measureMarks(time, q > 1.8 && q < 3.85)
   }
 
   resize()

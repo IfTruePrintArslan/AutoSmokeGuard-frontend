@@ -9,16 +9,6 @@ import { EXHAUST, LIGHT } from './truck'
 
 const TILE = 128
 
-// Centre line and radius of the plume for a puff of age `life` (0 to 1).
-// The same curve is used in the shader below and for the outline on screen.
-export function plumeAt(life, out = {}) {
-  out.x = EXHAUST.x - 0.05 - 4.9 * life ** 0.84
-  out.y = EXHAUST.y + 1.5 * life ** 1.15
-  out.z = EXHAUST.z + 0.35 * life
-  out.r = 0.07 + 0.95 * life ** 0.72
-  return out
-}
-
 function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10) }
 
 // Four tileless puffs in one texture: R density, G/B surface direction.
@@ -161,7 +151,7 @@ const puffFragment = /* glsl */ `
     col = mix(col, uTint * (0.05 + lum * 1.3), uMark * 0.6);
     float a = t.r * vA;
     a *= smoothstep(-0.02, 0.42, vP.y);
-    float inTruck = smoothstep(-3.15, -2.78, vP.x) * smoothstep(1.35, 1.1, vP.y);
+    float inTruck = smoothstep(-3.15, -2.78, vP.x) * smoothstep(1.6, 1.3, vP.y);
     a *= 1.0 - inTruck;
     a *= uLight;
     gl_FragColor = vec4(col * a, a);
@@ -239,5 +229,36 @@ export function createPlume({ puffs, motes, beam }) {
   dust.frustumCulled = false
   dust.renderOrder = 5
   group.add(dust)
-  return { group, uniforms, dispose: () => map.dispose() }
+
+  // Where the puffs are right now: the same formula as the vertex shader, for
+  // every second puff. The outline on screen is traced from these.
+  const list = []
+  for (let i = 0; i < puffs; i += 2) list.push({ x: 0, y: 0, z: 0, r: 0, a: 0 })
+  const readPuffs = () => {
+    const t = uniforms.uTime.value
+    list.forEach((out, k) => {
+      const i = k * 8
+      const life = (seeds[i] + t * uniforms.uRate.value) % 1
+      const r = 0.07 + 0.95 * life ** 0.72
+      const ang = seeds[i + 1] * 6.2832
+      const rad = Math.sqrt(seeds[i + 2]) * 0.62
+      let x = EXHAUST.x - 0.05 - 4.9 * life ** 0.84 + (seeds[i + 3] - 0.5) * 0.9 * r
+      let y = EXHAUST.y + 1.5 * life ** 1.15 + Math.cos(ang) * rad * r
+      let z = EXHAUST.z + 0.35 * life + Math.sin(ang) * rad * r
+      const px = x * 0.85 + t * 0.55
+      const py = y * 0.85
+      const pz = z * 0.85 + seeds[i + 3] * 1.5
+      // The slow half of the turbulence; the fine half does not move an outline.
+      x += (Math.sin(py * 2.3 + t * 0.9) + Math.cos(pz * 1.9 - t * 0.7)) * 0.132 * r
+      y += (Math.sin(pz * 2.1 + t * 0.8) + Math.cos(px * 1.4 + t * 1.1)) * 0.132 * r
+      z += (Math.sin(px * 1.7 - t * 0.6) + Math.cos(py * 2.2 + t * 0.5)) * 0.132 * r
+      out.r = r * (0.7 + 0.75 * shapes[i]) * 0.44
+      out.x = x
+      out.y = Math.max(y, out.r * 0.4)
+      out.z = z
+      out.a = Math.min(1, life / 0.05) * (1 - life) ** 1.5
+    })
+    return list
+  }
+  return { group, uniforms, readPuffs, dispose: () => map.dispose() }
 }

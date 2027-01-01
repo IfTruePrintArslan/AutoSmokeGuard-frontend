@@ -14,8 +14,8 @@ const HIGH = [0.973, 0.443, 0.443]
 
 /** Writes the severity colour at story position `q` into a Vector3-like target. */
 export function severityColorAt(q, out) {
-  const a = ramp(q, 3.1, 3.2)
-  const b = ramp(q, 3.3, 3.4)
+  const a = ramp(q, 3.13, 3.17)
+  const b = ramp(q, 3.33, 3.37)
   const mix = (i) => (LOW[i] * (1 - a) + MODERATE[i] * a) * (1 - b) + HIGH[i] * b
   out.x = mix(0)
   out.y = mix(1)
@@ -50,21 +50,4 @@ export function storyPosition(steps, scroll, viewport) {
 export function copyOpacity(i, q) {
   if (q < i) return ramp(q, i - 0.24, i - 0.02)
   return 1 - ramp(q, i + 0.5, i + 0.64)
-}
-
-/** Convex hull of points, counter-clockwise. */
-export function hull(points) {
-  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  if (pts.length < 3) return pts
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-  const half = (list) => {
-    const out = []
-    for (const p of list) {
-      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop()
-      out.push(p)
-    }
-    out.pop()
-    return out
-  }
-  return [...half(pts), ...half(pts.reverse())]
 }

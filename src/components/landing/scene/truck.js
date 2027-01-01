@@ -9,14 +9,16 @@ import {
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js'
 
-export const EXHAUST = new Vector3(-2.9, 0.37, 0.62)
-export const PLATE = { x: -2.776, y: 0.81, width: 0.62, height: 0.2 }
-export const TRUCK_BOUNDS = { min: [-2.82, 0.02, -1.0], max: [2.76, 1.92, 1.0] }
+export const EXHAUST = new Vector3(-2.92, 0.47, 0.64)
+export const PLATE = { x: -2.786, y: 0.97, width: 0.62, height: 0.2 }
+export const TRUCK_BOUNDS = { min: [-2.86, 0.02, -1.02], max: [2.86, 2.12, 1.02] }
 export const SAMPLE_PLATE = 'ASG 271'
 
-const AXLES = [-1.5, 1.62]
-const WHEEL_R = 0.42
-const HALF = 0.92
+const AXLES = [-1.74, 1.72]
+const WHEEL_R = 0.5
+const HALF = 0.93
+const SILL = 0.62
+const BELT = 1.43
 
 // Narrows the nose in plan view and leans the cabin glass inwards.
 function sculpt(geometry) {
@@ -25,9 +27,9 @@ function sculpt(geometry) {
     const x = p.getX(i)
     const y = p.getY(i)
     let z = p.getZ(i)
-    if (x > 1.7) z *= 1 - 0.13 * ((x - 1.7) / 1) ** 2
-    if (x < -2.3) z *= 1 - 0.04 * ((-2.3 - x) / 0.45)
-    if (y > 1.262) z *= 1 - 0.17 * ((y - 1.262) / 0.62)
+    if (x > 1.7) z *= 1 - 0.05 * ((x - 1.7) / 1) ** 2
+    if (x < -2.3) z *= 1 - 0.02 * ((-2.3 - x) / 0.45)
+    if (y > BELT + 0.03 && x > -0.86 && Math.abs(z) < 0.95) z *= 1 - 0.13 * ((y - BELT - 0.03) / 0.62)
     p.setZ(i, z)
   }
   p.needsUpdate = true
@@ -43,11 +45,13 @@ function shapeOf(points) {
   return s
 }
 
-function archPoints(cx, r, steps = 14) {
+// The wheel arch as it cuts into the sill, from back to front.
+function archPoints(cx, r = 0.62, steps = 16) {
+  const from = Math.asin((SILL - WHEEL_R) / r)
   const out = []
   for (let i = 0; i <= steps; i += 1) {
-    const a = Math.PI - (i / steps) * Math.PI
-    out.push([cx + Math.cos(a) * r, 0.44 + Math.sin(a) * r * 0.98])
+    const a = Math.PI - from - (i / steps) * (Math.PI - from * 2)
+    out.push([cx + Math.cos(a) * r, WHEEL_R + Math.sin(a) * r])
   }
   return out
 }
@@ -104,33 +108,36 @@ function build() {
     }
   }
 
-  // Front half of the body: doors, wings, bonnet, nose.
+  // Front half of the body: doors, wings, a tall flat bonnet, an upright nose.
   const front = [
-    [-1.04, 0.44], ...archPoints(AXLES[1], 0.49),
-    [2.5, 0.44], [2.66, 0.5], [2.71, 0.74], [2.7, 1.0], [2.62, 1.1], [2.44, 1.15], [1.9, 1.19], [1.1, 1.225],
-    [-1.04, 1.24],
+    [-0.72, SILL], ...archPoints(AXLES[1]),
+    [2.6, SILL], [2.74, 0.72], [2.76, 1.28], [2.71, 1.39], [2.6, 1.435], [1.9, 1.46], [1.08, 1.475],
+    [-0.72, BELT + 0.03],
   ]
   extrude(front, -HALF, HALF, 1)
+  // Raised centre of the bonnet.
+  extrude([[1.2, 1.44], [2.56, 1.4], [2.52, 1.475], [1.2, 1.515]], -0.5, 0.5, 1, { bevel: 0.03 })
 
-  // Bed: two side walls with their own arches, a floor and the tailgate.
+  // The bed stands apart from the cabin: two walls, a floor and the tailgate.
   const side = [
-    [-2.72, 0.56], [-2.6, 0.5], [-2.0, 0.44], ...archPoints(AXLES[0], 0.49), [-1.055, 0.44], [-1.055, 1.26], [-2.74, 1.26],
+    [-2.74, 0.74], [-2.62, SILL], ...archPoints(AXLES[0]), [-0.84, SILL], [-0.84, BELT], [-2.76, BELT],
   ]
-  extrude(side, HALF - 0.13, HALF, 1)
-  extrude(side, -HALF, -HALF + 0.13, 1)
-  box(-1.9, 0.74, 0, 1.68, 0.06, 1.62, 0.35)
-  box(-1.1, 0.98, 0, 0.06, 0.52, 1.62, 0.5)
-  extrude([[-2.75, 0.56], [-2.66, 0.56], [-2.66, 1.25], [-2.75, 1.25]], -0.775, 0.775, 1, { bevel: 0.02 })
+  extrude(side, HALF - 0.12, HALF, 1)
+  extrude(side, -HALF, -HALF + 0.12, 1)
+  box(-1.8, 0.95, 0, 1.86, 0.06, 1.64, 0.35)
+  box(-0.88, 1.17, 0, 0.06, 0.5, 1.64, 0.5)
+  extrude([[-2.77, 0.74], [-2.68, 0.74], [-2.68, BELT], [-2.77, BELT]], -0.79, 0.79, 1, { bevel: 0.02 })
   // Pressed panel in the tailgate.
-  extrude([[-2.765, 0.66], [-2.7, 0.66], [-2.7, 0.95], [-2.765, 0.95]], -0.6, 0.6, 1, { bevel: 0.012 })
-  // Dark core, so nobody looks through the wheel arches.
-  box(0, 0.62, 0, 4.9, 0.42, 1.06, 0.05)
+  extrude([[-2.778, 0.82], [-2.7, 0.82], [-2.7, 1.12], [-2.778, 1.12]], -0.6, 0.6, 1, { bevel: 0.01 })
+  // Dark core and chassis, so nobody looks through the arches or the gap.
+  box(0, 0.78, 0, 5.1, 0.36, 1.02, 0.05)
+  box(-0.78, 0.98, 0, 0.16, 0.7, 1.5, 0.04)
 
-  // Cabin.
+  // Cabin: short and upright, with a clear step down to the bed.
   const cab = [
-    [-1.0, 1.2], [1.12, 1.2], [0.42, 1.83], [0.22, 1.885], [-0.2, 1.905], [-0.64, 1.895], [-0.84, 1.84],
+    [-0.7, BELT], [1.08, BELT], [0.62, 1.98], [0.46, 2.055], [0.1, 2.085], [-0.42, 2.08], [-0.6, 2.03],
   ]
-  extrude(cab, -0.89, 0.89, 1, { bevel: 0.045, edges: false })
+  extrude(cab, -0.9, 0.9, 1, { bevel: 0.045, edges: false })
 
   // Glass: thin dark panels just proud of the cabin.
   const glass = (points, z) => {
@@ -141,8 +148,8 @@ function build() {
     }
     polyline([...points, points[0]], z + 0.016)
   }
-  glass([[-0.08, 1.275], [0.93, 1.275], [0.36, 1.79], [-0.08, 1.82]], 0.893)
-  glass([[-0.9, 1.275], [-0.17, 1.275], [-0.17, 1.82], [-0.73, 1.81]], 0.893)
+  glass([[0.02, 1.51], [0.9, 1.51], [0.52, 1.955], [0.02, 1.985]], 0.903)
+  glass([[-0.58, 1.51], [-0.06, 1.51], [-0.06, 1.985], [-0.5, 1.965]], 0.903)
   const slab = (a, b, half, lift) => {
     // A pane spanning the cabin between two profile points.
     const dx = b[0] - a[0]
@@ -152,9 +159,8 @@ function build() {
     const ny = (dx / len) * lift
     const g = new BufferGeometry()
     const P = [[a[0] + nx, a[1] + ny, half], [b[0] + nx, b[1] + ny, half], [b[0] + nx, b[1] + ny, -half], [a[0] + nx, a[1] + ny, -half]]
-    const idx = [0, 1, 2, 0, 2, 3]
     const pos = []
-    idx.forEach((i) => pos.push(...P[i]))
+    for (const i of [0, 1, 2, 0, 2, 3]) pos.push(...P[i])
     g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))
     g.setAttribute('uv', new BufferAttribute(new Float32Array(12), 2))
     g.computeVertexNormals()
@@ -165,33 +171,43 @@ function build() {
     e.setAttribute('position', new BufferAttribute(new Float32Array(edge), 3))
     lines.push(sculpt(e))
   }
-  slab([0.49, 1.77], [1.05, 1.265], 0.8, 0.02) // windscreen
-  slab([-0.978, 1.3], [-0.86, 1.77], 0.7, 0.02) // rear window
+  slab([0.665, 1.925], [1.03, 1.49], 0.82, 0.02) // windscreen
+  slab([-0.685, 1.53], [-0.625, 1.94], 0.7, 0.02) // rear window
 
   // Seams and small parts that make it read as a real vehicle.
-  polyline([[0.98, 1.2], [0.98, 0.6], [0.92, 0.48], [-0.12, 0.48], [-0.12, 1.22]], HALF + 0.005)
-  polyline([[-0.12, 0.48], [-0.72, 0.48], [-0.98, 0.78], [-0.98, 1.22]], HALF + 0.005)
-  polyline([[-2.68, 1.06], [2.5, 1.0]], HALF + 0.005)
+  polyline([[1.0, 1.42], [1.0, 0.86], [0.94, 0.68], [-0.02, 0.68], [-0.02, 1.43]], HALF + 0.005)
+  polyline([[-0.02, 0.68], [-0.62, 0.68], [-0.62, 1.43]], HALF + 0.005)
+  polyline([[-0.7, 1.24], [2.66, 1.22]], HALF + 0.005)
+  polyline([[-2.72, 1.24], [-0.88, 1.24]], HALF + 0.005)
   for (const s of [-1, 1]) {
-    box(0.06, 1.12, s * (HALF + 0.012), 0.2, 0.035, 0.03, 0.7)
-    box(-0.78, 1.12, s * (HALF + 0.012), 0.2, 0.035, 0.03, 0.7)
-    box(0.9, 1.36, s * 1.05, 0.09, 0.18, 0.2, 0.9)
-    box(0.93, 1.29, s * 0.93, 0.05, 0.04, 0.2, 0.3)
-    box(0.1, 0.4, s * 0.93, 1.75, 0.05, 0.16, 0.45, { edges: true }) // side step
-    box(-2.735, 1.02, s * 0.838, 0.05, 0.36, 0.1, 0.4, { emit: 2 }) // tail-light
-    box(2.645, 0.98, s * 0.755, 0.15, 0.13, 0.36, 0.6, { emit: 3 }) // headlight
+    box(0.14, 1.3, s * (HALF + 0.014), 0.2, 0.04, 0.035, 0.7)
+    box(-0.5, 1.3, s * (HALF + 0.014), 0.16, 0.04, 0.035, 0.7)
+    // Tall door mirrors on an arm.
+    extrude([[0.78, 1.5], [0.89, 1.5], [0.86, 1.77], [0.78, 1.77]], s > 0 ? 0.99 : -1.19, s > 0 ? 1.19 : -0.99, 0.5, { bevel: 0.025, edges: false })
+    box(0.83, 1.56, s * 0.97, 0.05, 0.035, 0.1, 0.05)
+    box(0.02, 0.52, s * 0.93, 1.9, 0.06, 0.17, 0.4, { edges: true }) // side step
+    box(-2.755, 1.17, s * 0.855, 0.05, 0.42, 0.11, 0.4, { emit: 2 }) // tail-light
+    box(2.74, 1.2, s * 0.735, 0.09, 0.1, 0.3, 0.6, { emit: 3 }) // headlight
+    box(2.735, 1.02, s * 0.735, 0.07, 0.2, 0.3, 0.12, { edges: true }) // lamp housing
     for (const ax of AXLES) {
-      const flare = new TorusGeometry(0.5, 0.045, 8, 28, Math.PI)
-      flare.scale(1, 0.98, 1)
-      flare.translate(ax, 0.44, s * (HALF - 0.01))
-      add(flare, 0.3)
+      const flare = new TorusGeometry(0.625, 0.06, 10, 36, Math.PI - 0.38)
+      flare.rotateZ(0.19)
+      flare.translate(ax, WHEEL_R, s * (HALF + 0.005))
+      add(flare, 0.22, { crease: 1.2 })
     }
+    // Load rail along the top of the bed.
+    box(-1.79, 1.535, s * 0.87, 1.66, 0.04, 0.045, 0.85)
+    for (const x of [-2.56, -1.8, -1.02]) box(x, 1.475, s * 0.87, 0.06, 0.11, 0.045, 0.5)
   }
-  box(-2.8, 0.53, 0, 0.16, 0.16, 1.78, 0.75, { edges: true }) // rear bumper
-  box(2.69, 0.54, 0, 0.16, 0.22, 1.78, 0.5, { edges: true }) // front bumper
-  box(2.695, 0.88, 0, 0.05, 0.3, 1.16, 0.06, { edges: true }) // grille
-  for (const y of [0.8, 0.88, 0.96]) box(2.722, y, 0, 0.02, 0.022, 1.12, 0.95)
-  box(-2.757, 1.12, 0, 0.03, 0.05, 0.3, 0.15, { edges: true }) // tailgate handle
+  box(-2.82, 0.64, 0, 0.18, 0.17, 1.8, 0.75, { edges: true }) // rear bumper
+  // Front bumper: one solid piece with a dark intake and a skid plate.
+  extrude([[2.64, 0.6], [2.82, 0.64], [2.86, 0.74], [2.85, 0.86], [2.66, 0.9]], -0.94, 0.94, 0.8, { bevel: 0.03, edges: false })
+  box(2.853, 0.75, 0, 0.03, 0.09, 0.9, 0.04)
+  extrude([[2.5, 0.47], [2.7, 0.47], [2.8, 0.62], [2.6, 0.62]], -0.6, 0.6, 0.45, { bevel: 0.015, edges: false })
+  box(2.755, 1.12, 0, 0.05, 0.4, 1.12, 0.05, { edges: true }) // grille
+  for (const y of [0.99, 1.12, 1.25]) box(2.785, y, 0, 0.025, 0.035, 1.08, 0.8)
+  box(2.79, 1.12, 0, 0.03, 0.12, 0.26, 0.95) // plain badge plate
+  box(-2.782, 1.3, 0, 0.025, 0.05, 0.3, 0.15, { edges: true }) // tailgate handle
   const roll = (x1, y1, x2, y2, z1, z2, r) => {
     const a = new Vector3(x1, y1, z1)
     const b = new Vector3(x2, y2, z2)
@@ -202,13 +218,8 @@ function build() {
     g.translate((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2)
     add(g, 0.7, { crease: 1.2 })
   }
-  // Roll bar behind the cabin, and the exhaust pipe.
-  roll(-1.22, 1.26, -1.22, 1.74, 0.8, 0.68, 0.032)
-  roll(-1.22, 1.26, -1.22, 1.74, -0.8, -0.68, 0.032)
-  roll(-1.22, 1.74, -1.22, 1.74, -0.7, 0.7, 0.032)
-  roll(-1.22, 1.72, -1.95, 1.27, 0.69, 0.84, 0.028)
-  roll(-1.22, 1.72, -1.95, 1.27, -0.69, -0.84, 0.028)
-  roll(-2.1, 0.37, EXHAUST.x, EXHAUST.y, EXHAUST.z, EXHAUST.z, 0.055)
+  // Exhaust pipe.
+  roll(-2.1, EXHAUST.y, EXHAUST.x, EXHAUST.y, EXHAUST.z, EXHAUST.z, 0.055)
 
   return { solid: mergeGeometries(solids), line: mergeGeometries(lines.map(onlyPosition)) }
 }
@@ -222,21 +233,23 @@ function onlyPosition(geometry) {
 function buildWheel() {
   const parts = []
   const part = (g, tone, crease = 0.7) => parts.push(tag(toCreasedNormals(flat(g), crease), tone))
-  const tyre = new TorusGeometry(WHEEL_R - 0.1, 0.1, 14, 64)
-  tyre.scale(1, 1, 1.35)
-  part(tyre, 0.14)
-  const wall = new CylinderGeometry(WHEEL_R - 0.11, WHEEL_R - 0.11, 0.2, 32)
+  const tyre = new TorusGeometry(0.37, 0.13, 16, 64)
+  tyre.scale(1, 1, 1.15)
+  part(tyre, 0.2, 1.2)
+  const wall = new CylinderGeometry(0.36, 0.36, 0.2, 40)
   wall.rotateX(Math.PI / 2)
-  part(wall, 0.08)
-  const rim = new TorusGeometry(0.255, 0.018, 8, 36)
-  for (const z of [-0.115, 0.115]) part(rim.clone().translate(0, 0, z), 1)
-  for (let i = 0; i < 6; i += 1) {
-    const spoke = new BoxGeometry(0.235, 0.05, 0.235)
-    spoke.translate(0.13, 0, 0)
-    spoke.rotateZ((i / 6) * Math.PI * 2)
-    part(spoke, 0.85)
+  part(wall, 0.06)
+  for (const z of [-0.14, 0.14]) {
+    part(new TorusGeometry(0.405, 0.008, 6, 56).translate(0, 0, z), 0.42) // line in the sidewall
+    part(new TorusGeometry(0.285, 0.022, 8, 48).translate(0, 0, z * 0.95), 1) // rim
   }
-  const hub = new CylinderGeometry(0.055, 0.055, 0.26, 16)
+  for (let i = 0; i < 6; i += 1) {
+    const spoke = new BoxGeometry(0.25, 0.075, 0.25)
+    spoke.translate(0.15, 0, 0)
+    spoke.rotateZ((i / 6) * Math.PI * 2)
+    part(spoke, 0.8)
+  }
+  const hub = new CylinderGeometry(0.075, 0.075, 0.28, 20)
   hub.rotateX(Math.PI / 2)
   part(hub, 1)
   return mergeGeometries(parts)
@@ -288,11 +301,11 @@ const solidFragment = /* glsl */ `
     // crown of pressed metal, so light runs across them.
     float panel = step(0.55, vTone.x) + step(vTone.y, -0.5);
     vec3 m = abs(up);
-    up.y += panel * step(0.7, m.z) * (p.y - 0.86) * (p.y > 1.27 ? 0.45 : 0.85);
+    up.y += panel * step(0.7, m.z) * (p.y > 1.45 ? (p.y - 1.1) * 0.35 : (p.y - 1.04) * 0.85);
     up.x += panel * step(0.7, m.z) * p.x * 0.05;
     up.z += panel * step(0.7, m.y) * p.z * 0.42;
     up.z += panel * step(0.7, m.x) * p.z * 0.34;
-    up.y += panel * step(0.7, m.x) * (p.y - 0.9) * 0.7;
+    up.y += panel * step(0.7, m.x) * (p.y - 1.08) * 0.7;
     up = normalize(up);
     vec3 view = vec3(v.x, v.y * mir, v.z);
     vec3 r = reflect(-view, up);
@@ -313,12 +326,12 @@ const solidFragment = /* glsl */ `
     float shine = mix(0.05 + 0.34 * tone, 0.15, glass);
     col += around(r) * (shine + (1.0 - shine) * fres * (0.25 + 0.6 * max(tone, glass)));
     // Contact darkness low on the body.
-    col *= mix(0.45, 1.0, smoothstep(0.1, 0.62, p.y));
+    col *= mix(0.45, 1.0, smoothstep(0.1, 0.72, p.y));
     if (vTone.y > 2.5) col = mix(col, vec3(1.0, 0.97, 0.9), 0.92);
-    else if (vTone.y > 1.5) col = vec3(0.34, 0.045, 0.035) * (0.55 + 0.75 * exp(-pow((p.y - 1.02) * 7.0, 2.0))) + around(r) * 0.12;
+    else if (vTone.y > 1.5) col = vec3(0.34, 0.045, 0.035) * (0.55 + 0.75 * exp(-pow((p.y - 1.17) * 6.0, 2.0))) + around(r) * 0.12;
     col *= uLight;
     float a = 1.0;
-    if (uMirror > 0.5) { col *= 1.5; a = smoothstep(2.1, 0.1, p.y); }
+    if (uMirror > 0.5) { col *= 1.5; a = smoothstep(2.3, 0.1, p.y); }
     gl_FragColor = vec4(mix(vec3(0.039), col + 0.008, a), 1.0);
   }`
 
@@ -432,7 +445,7 @@ export function createTruck({ pointCount, beam }) {
   const wheels = []
   const addWheels = (parent, material) => {
     for (const x of AXLES) {
-      for (const z of [-0.79, 0.79]) {
+      for (const z of [-0.84, 0.84]) {
         const m = new Mesh(wheel, material)
         m.position.set(x, WHEEL_R, z)
         wheels.push(m)
@@ -502,8 +515,8 @@ export function createTruck({ pointCount, beam }) {
     group.add(m)
   }
   for (const s of [-1, 1]) {
-    glow([2.76, 0.98, s * 0.7], [1, 0, s * 0.15], 1.9, [1.0, 0.94, 0.84])
-    glow([-2.77, 1.02, s * 0.8], [-1, 0, s * 0.1], 0.8, [0.42, 0.07, 0.05])
+    glow([2.8, 1.2, s * 0.735], [1, 0, s * 0.15], 1.9, [1.0, 0.94, 0.84])
+    glow([-2.79, 1.17, s * 0.845], [-1, 0, s * 0.1], 0.8, [0.42, 0.07, 0.05])
   }
 
   return {

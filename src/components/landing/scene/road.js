@@ -59,7 +59,7 @@ const roadFragment = /* glsl */ `
     col += vec3(0.95, 0.95, 0.92) * paint * wear * lit * uLight;
 
     // Under the truck it is dark.
-    vec2 q = abs(vP.xz - vec2(-0.05, 0.0)) - vec2(2.45, 0.72);
+    vec2 q = abs(vP.xz - vec2(-0.05, 0.0)) - vec2(2.6, 0.8);
     float under = smoothstep(0.55, -0.15, max(q.x, q.y));
     col *= 1.0 - 0.88 * under;
 
