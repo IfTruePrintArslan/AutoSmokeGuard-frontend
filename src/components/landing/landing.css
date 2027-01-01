@@ -66,7 +66,7 @@ html.lenis body {
   align-items: center;
   gap: 32px;
   padding: 18px var(--gutter) 30px;
-  background: linear-gradient(rgba(10, 10, 10, 0.86) 30%, rgba(10, 10, 10, 0));
+  background: linear-gradient(rgba(10, 10, 10, 0.92) 48%, rgba(10, 10, 10, 0));
   pointer-events: none;
 }
 
@@ -306,7 +306,7 @@ html.lenis body {
 .lp-flat .lp-art {
   flex: none;
   width: min(74vw, 1180px);
-  margin-right: -3vw;
+  margin-right: 1vw;
   overflow: visible;
 }
 
@@ -424,8 +424,17 @@ html.lenis body {
   width: min(36vw, 600px);
 }
 
+.lp-step-left .lp-copy {
+  width: min(31vw, 590px);
+}
+
 .lp-step-top .lp-copy {
-  width: min(62vw, 1000px);
+  width: fit-content;
+  max-width: 62vw;
+}
+
+.lp-step-top .lp-copy::before {
+  inset-inline: -40% -6%;
 }
 
 .lp-step-right .lp-copy {
@@ -550,7 +559,7 @@ html.lenis body {
 }
 
 .lp-result-dash {
-  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   gap: 7vw;
 }
 
@@ -583,8 +592,10 @@ html.lenis body {
 }
 
 .lp-example {
-  margin-top: 22px;
-  color: var(--color-text-2);
+  position: relative;
+  z-index: 1;
+  margin-top: 24px;
+  color: #b0b0b0;
   font-size: 14px;
 }
 
@@ -898,7 +909,22 @@ html.lenis body {
   }
 
   .lp-hero h1 {
-    font-size: clamp(42px, 12.2vw, 96px);
+    font-size: clamp(34px, 11.4vw, 92px);
+  }
+
+  .lp-turn h2 {
+    font-size: clamp(56px, 19vw, 150px);
+    line-height: 0.9;
+    white-space: normal;
+  }
+
+  .lp-turn h2 span {
+    max-width: 5em;
+    margin-inline: auto;
+  }
+
+  .lp-turn h2 span + span {
+    margin-top: 0.22em;
   }
 
   .lp-step {
@@ -914,13 +940,12 @@ html.lenis body {
 
   .lp-turn .lp-pin {
     align-items: center;
-    padding-block: 90px 24vh;
+    padding-block: 90px 28vh;
   }
 
-  .lp-copy,
-  .lp-step-top .lp-copy,
-  .lp-step-right .lp-copy {
+  .lp-step .lp-copy {
     width: min(100%, 600px);
+    max-width: none;
   }
 
   .lp-step-right .lp-pin {
@@ -931,8 +956,8 @@ html.lenis body {
     font-size: clamp(41px, 10.6vw, 76px);
   }
 
-  .lp-copy::before {
-    inset: -70px calc(var(--gutter) * -1) -90px;
+  .lp-step .lp-copy::before {
+    inset: -70px -100vw -90px;
     background: linear-gradient(transparent, rgba(10, 10, 10, 0.88) 70px);
   }
 
@@ -993,6 +1018,16 @@ html.lenis body {
   }
 }
 
+/* ── No 3D: the flat truck is on the right, so the words stay left ── */
+.lp-stage[data-stage='static'] ~ main .lp-step-right .lp-pin {
+  justify-content: flex-start;
+}
+
+.lp-stage[data-stage='static'] ~ main .lp-step .lp-pin {
+  align-items: flex-start;
+  padding-top: clamp(104px, 15vh, 190px);
+}
+
 /* ── Reduced motion: a still picture, plain page ── */
 .lp-still .lp-step,
 .lp-still .lp-turn {
@@ -1019,9 +1054,18 @@ html.lenis body {
   transition: none;
 }
 
+.lp-still .lp-step-top .lp-pin {
+  padding-top: 13vh;
+}
+
 @media (max-width: 899px) {
   .lp-still .lp-step .lp-pin {
     align-items: flex-start;
     padding-top: 14vh;
+  }
+
+  .lp-still .lp-step .lp-copy::before,
+  .lp-stage[data-stage='static'] ~ main .lp-step .lp-copy::before {
+    background: linear-gradient(transparent, rgba(10, 10, 10, 0.8) 30%, rgba(10, 10, 10, 0.8) 65%, transparent);
   }
 }

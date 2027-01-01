@@ -83,7 +83,7 @@ export function startStory(root, { reduced }) {
       const r = el.getBoundingClientRect()
       return { top: r.top + y, height: r.height }
     })
-    smokeTagWidth = marks.smokeTag.offsetWidth
+    smokeTagWidth = marks.smokeTag.offsetWidth || smokeTagWidth
     maxScroll = Math.max(1, document.documentElement.scrollHeight - viewport)
   }
 
@@ -130,6 +130,9 @@ export function startStory(root, { reduced }) {
         x: Math.max(12, Math.min(peak.x - 52, vehicle.x - smokeTagWidth - 44)),
         y: Math.max(top - 46, 64),
       }
+      // On a phone there is no room beside the vehicle's tag: sit below it.
+      const narrow = vehicle.x - tag.x - smokeTagWidth < 30
+      if (narrow) tag.y = Math.max(tag.y, vehicle.y + 46)
       const foot = Math.min(...m.plume.map((c) => {
         const dx = tag.x + 14 - c.x
         return Math.abs(dx) < c.r ? c.y - Math.sqrt(c.r * c.r - dx * dx) : Infinity
@@ -138,7 +141,10 @@ export function startStory(root, { reduced }) {
       const from = { x: tag.x + smokeTagWidth, y: tag.y + 13 }
       const to = { x: vehicle.x, y: vehicle.y + 13 }
       const reach = Math.max(24, Math.abs(to.x - from.x) * 0.45)
-      marks.link.setAttribute('d', `M${px(from.x)} ${px(from.y)}C${px(from.x + reach)} ${px(from.y)} ${px(to.x - reach)} ${px(to.y)} ${px(to.x)} ${px(to.y)}`)
+      const up = Math.min(tag.x + smokeTagWidth / 2, vehicle.x - 18)
+      marks.link.setAttribute('d', narrow
+        ? `M${px(up)} ${px(tag.y)}C${px(up)} ${px(to.y)} ${px(up)} ${px(to.y)} ${px(to.x)} ${px(to.y)}`
+        : `M${px(from.x)} ${px(from.y)}C${px(from.x + reach)} ${px(from.y)} ${px(to.x - reach)} ${px(to.y)} ${px(to.x)} ${px(to.y)}`)
       marks.link.style.strokeDashoffset = 1 - link
       marks.stem.setAttribute('d', `M${px(tag.x + 14)} ${px(tag.y + 26)}V${px(foot + 2)}`)
     }
@@ -176,7 +182,7 @@ export function startStory(root, { reduced }) {
       severity = level
       ladder.dataset.level = level
       marks.smokeText.textContent = { low: 'Low', moderate: 'Moderate', high: 'High' }[level]
-      smokeTagWidth = marks.smokeTag.offsetWidth
+      smokeTagWidth = marks.smokeTag.offsetWidth || smokeTagWidth
     }
 
     if (!reduced) {
@@ -295,8 +301,8 @@ export function startStory(root, { reduced }) {
       const made = await createScene(mount, { onLost: toStatic })
       if (destroyed) return made.dispose()
       scene = made
-      onResize()
       stage.dataset.stage = 'live'
+      onResize()
     } catch {
       if (!destroyed) toStatic()
     }
@@ -305,7 +311,11 @@ export function startStory(root, { reduced }) {
 
   measure()
   if (!reduced) {
-    lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 1, autoRaf: false })
+    try {
+      lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 1, autoRaf: false })
+    } catch {
+      lenis = null // the browser's own scrolling does the job
+    }
     window.addEventListener('pointermove', onPointer, { passive: true })
   }
   window.addEventListener('resize', onResize)

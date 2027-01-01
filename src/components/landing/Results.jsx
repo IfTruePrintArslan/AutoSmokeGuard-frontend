@@ -7,7 +7,7 @@ const ROWS = [
   { file: 'ring-road-evening.mp4', vehicle: 'Truck', plate: 'ASG 271', severity: 'high' },
   { file: 'junction-north.mp4', vehicle: 'Bus', plate: 'Not read', severity: 'moderate' },
   { file: 'school-gate.jpg', vehicle: 'Car', plate: 'ASG 604', severity: 'low' },
-  { file: 'flyover-rain.mp4', vehicle: 'None smoky', plate: '', severity: 'none' },
+  { file: 'flyover-rain.mp4', vehicle: 'Car', plate: 'Not read', severity: 'none' },
   { file: 'market-street.mp4', vehicle: 'Motorcycle', plate: 'Not read', severity: 'low' },
 ]
 const SPLIT = [
