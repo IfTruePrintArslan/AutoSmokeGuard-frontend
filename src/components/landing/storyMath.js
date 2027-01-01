@@ -71,11 +71,11 @@ export function journeyLook(j) {
     smoke: ramp(j, 0.66, 0.72),
     // How far along its path the smoke has got. It stays short enough to fit
     // the picture with its whole outline.
-    grown: 0.84 * clamp01((j - 0.68) / 0.62),
+    grown: 0.74 * clamp01((j - 0.68) / 0.62),
     lit: ramp(j, 1.7, 2.05),
     label: ramp(j, 2.72, 3.04),
     // Time runs while the smoke is simulated and stands still in the photo.
-    flow: 1 - ramp(j, 1.6, 2),
+    flow: ramp(j, 0.5, 0.66) * (1 - ramp(j, 1.6, 2)),
   }
 }
 

@@ -38,7 +38,7 @@ const TALL = [
 // The making of a synthetic picture, seen in the frame on the right. `q` runs
 // from 0 to 3.5 here. The photo is taken from one spot, so every step that
 // shows it has the same pose; only the smoke on its own is walked around.
-const PHOTO = [-0.8, 0.14, 17.4, -2.95, 1.2, 0.25, 0.18, -0.03]
+const PHOTO = [-0.8, 0.14, 15.8, -2.75, 1.2, 0.25, 0.18, -0.03]
 const MAKING = [
   [0, ...PHOTO],
   [0.5, ...PHOTO],

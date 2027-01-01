@@ -3,6 +3,7 @@
 // from here. React only renders the markup; nothing in this file sets state.
 import Lenis from 'lenis'
 import { closedPath, topAt } from './scene/outline'
+import { createQuality } from './sharpness'
 import { clamp01, copyOpacity, isMeasured, journeyLook, MADE, ramp, severityAt, severityColorAt, storyPosition } from './storyMath'
 
 const STILL_TIME = 14
@@ -23,6 +24,7 @@ function canUseWebGL() {
 export function startStory(root, { reduced }) {
   const stage = root.querySelector('[data-stage]')
   const mount = stage.querySelector('[data-mount]')
+  const frameBox = stage.querySelector('.lp-frame')
   const marks = Object.fromEntries([...stage.querySelectorAll('[data-m]')].map((el) => [el.dataset.m, el]))
   const sections = [...root.querySelectorAll('[data-step]')]
   const copies = sections.map((el) => el.querySelector('[data-copy]'))
@@ -41,6 +43,7 @@ export function startStory(root, { reduced }) {
   let riseBoxes = []
   let making = { steps: [], top: 0, bottom: 0, measured: false }
   let easedMaking = null
+  let framed = false // the scene knows the frame's box
   let makingTime = 6
   let viewport = window.innerHeight
   let maxScroll = 1
@@ -51,8 +54,7 @@ export function startStory(root, { reduced }) {
   let last = 0
   let severity = ''
   let step = -1
-  let slow = 0
-  let quality = 1
+  const quality = createQuality({ careful: window.devicePixelRatio >= 1.5 && window.innerWidth >= 900 })
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 }
   const color = {}
   const vehicle = { x: 0, y: 0 }
@@ -177,7 +179,9 @@ export function startStory(root, { reduced }) {
       if (!on) {
         stage.style.transform = ''
         easedMaking = null
+        scene?.setFrame(null)
       }
+      framed = false
     }
     if (!held) {
       makingCopies.forEach((el) => el.removeAttribute('style'))
@@ -187,10 +191,19 @@ export function startStory(root, { reduced }) {
     makingCopies.forEach((el, i) => moveCopy(el, i, j))
     if (!on) return false
 
-    const offset = Math.max(0, making.top - scroll) + Math.min(0, making.bottom - viewport - scroll)
-    stage.style.transform = `translate3d(0, ${px(offset)}px, 0)`
+    const away = Math.max(0, making.top - scroll) + Math.min(0, making.bottom - viewport - scroll)
+    const dpr = window.devicePixelRatio || 1
+    const offset = Math.round(away * dpr) / dpr // between two pixels it would blur
+    stage.style.transform = `translate3d(0, ${offset}px, 0)`
     show(stage, 1)
     if (!scene) return true
+    if (!framed) {
+      // Whole pixels around the frame, so the canvas lines up with the screen.
+      const x = Math.floor(frameBox.offsetLeft)
+      const y = Math.floor(frameBox.offsetTop)
+      scene.setFrame({ x, y, width: frameBox.offsetWidth + 2, height: frameBox.offsetHeight + 2 })
+      framed = true
+    }
     if (easedMaking === null) easedMaking = j
     easedMaking += (j - easedMaking) * (1 - Math.exp(-dt * 7.5))
     if (Math.abs(j - easedMaking) < 0.0002) easedMaking = j
@@ -258,7 +271,7 @@ export function startStory(root, { reduced }) {
 
     if (updateMaking(scroll, dt)) {
       stage.dataset.open = 'false'
-      return Boolean(scene)
+      return false // mostly still, and always drawn sharp
     }
 
     const fifth = measured && steps[5]
@@ -283,22 +296,12 @@ export function startStory(root, { reduced }) {
     return true
   }
 
-  // Lower the resolution, never the motion, when the machine cannot keep up.
-  const watchSpeed = (ms) => {
-    if (ms > 250) return
-    slow = slow * 0.96 + (ms > 21 ? 1 : 0) * 0.04
-    if (slow > 0.6 && quality > 0.66) {
-      quality -= 0.17
-      slow = 0
-      scene.setQuality(quality)
-    }
-  }
-
   const loop = (now) => {
     frame = requestAnimationFrame(loop)
     lenis?.raf(now)
     const ms = now - last
-    if (update(now) && light === 1) watchSpeed(ms)
+    // Lower the resolution, never the motion, while the machine cannot keep up.
+    if (update(now) && light === 1) scene.setQuality(quality.next(ms))
   }
 
   const once = () => {
@@ -311,6 +314,7 @@ export function startStory(root, { reduced }) {
 
   const onResize = () => {
     measure()
+    framed = false
     scene?.resize()
     once()
   }
@@ -365,6 +369,7 @@ export function startStory(root, { reduced }) {
       const made = await createScene(mount, { onLost: toStatic })
       if (destroyed) return made.dispose()
       scene = made
+      scene.setQuality(quality.value)
       stage.dataset.stage = 'live'
       onResize()
     } catch {

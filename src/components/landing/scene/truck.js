@@ -3,10 +3,11 @@
 // No model file is downloaded.
 import {
   AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry,
-  EdgesGeometry, ExtrudeGeometry, Group, LinearFilter, LineSegments, Matrix4, Mesh, MeshBasicMaterial,
+  EdgesGeometry, ExtrudeGeometry, Group, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
   PlaneGeometry, Points, ShaderMaterial, Shape, TorusGeometry, Vector3,
 } from 'three'
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { LINE_FRAGMENT, LINE_VERTEX, lineGeometry } from './lines'
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js'
 
 export const EXHAUST = new Vector3(-2.92, 0.47, 0.64)
@@ -336,24 +337,22 @@ const solidFragment = /* glsl */ `
   }`
 
 const lineVertex = /* glsl */ `
-  varying vec3 vP; varying float vD;
+  varying vec3 vP;
+  ${LINE_VERTEX}
   void main() {
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    vP = w.xyz;
-    vec4 mv = viewMatrix * w;
-    vD = -mv.z;
-    gl_Position = projectionMatrix * mv;
+    vP = (modelMatrix * vec4(placeLine().xyz, 1.0)).xyz;
     gl_Position.z -= 0.0006 * gl_Position.w;
   }`
 
 const lineFragment = /* glsl */ `
   uniform float uLight; uniform float uScanX; uniform float uScanOn;
-  varying vec3 vP; varying float vD;
+  varying vec3 vP;
   ${LIGHT}
+  ${LINE_FRAGMENT}
   void main() {
     float lit = 0.05 + 0.22 * beamAt(vP);
     float sweep = exp(-pow((vP.x - uScanX) * 1.5, 2.0)) * uScanOn;
-    gl_FragColor = vec4(vec3(0.92, 0.95, 1.0), (lit + sweep * 0.75) * uLight);
+    gl_FragColor = vec4(vec3(0.92, 0.95, 1.0), (lit + sweep * 0.75) * uLight * lineCover());
   }`
 
 const pointVertex = /* glsl */ `
@@ -417,7 +416,7 @@ function drawPlate(canvas) {
   c.fillText(SAMPLE_PLATE, w / 2, h * 0.53)
 }
 
-export function createTruck({ pointCount, beam }) {
+export function createTruck({ pointCount, beam, lines, onChange }) {
   const group = new Group()
   const mirror = new Group()
   const shared = {
@@ -436,7 +435,7 @@ export function createTruck({ pointCount, beam }) {
   const bodyMaterial = paint(false)
   const mirrorMaterial = paint(true)
   const lineMaterial = new ShaderMaterial({
-    vertexShader: lineVertex, fragmentShader: lineFragment, uniforms: shared, transparent: true, depthWrite: false,
+    vertexShader: lineVertex, fragmentShader: lineFragment, uniforms: { ...shared, ...lines }, transparent: true, depthWrite: false, side: 2,
   })
   const pointMaterial = new ShaderMaterial({
     vertexShader: pointVertex, fragmentShader: pointFragment, uniforms: shared, transparent: true, depthWrite: false, blending: AdditiveBlending,
@@ -454,7 +453,9 @@ export function createTruck({ pointCount, beam }) {
     }
   }
   const body = new Mesh(solid, bodyMaterial)
-  group.add(body, new LineSegments(line, lineMaterial))
+  const edges = new Mesh(lineGeometry(line.attributes.position.array), lineMaterial)
+  edges.frustumCulled = false
+  group.add(body, edges)
   addWheels(group, bodyMaterial)
   mirror.add(new Mesh(solid, mirrorMaterial))
   addWheels(mirror, mirrorMaterial)
@@ -481,13 +482,12 @@ export function createTruck({ pointCount, beam }) {
 
   // Number plate.
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 166
+  canvas.width = 1024
+  canvas.height = 332
   drawPlate(canvas)
   const plateTexture = new CanvasTexture(canvas)
-  plateTexture.anisotropy = 4
-  plateTexture.minFilter = LinearFilter
-  plateTexture.generateMipmaps = false
+  plateTexture.anisotropy = 8 // it is mostly seen from the side
+  plateTexture.minFilter = LinearMipmapLinearFilter
   const plateMaterial = new MeshBasicMaterial({ map: plateTexture, color: 0x000000 })
   const plateGeometry = new PlaneGeometry(PLATE.width, PLATE.height)
   const plate = new Mesh(plateGeometry, plateMaterial)
@@ -497,6 +497,7 @@ export function createTruck({ pointCount, beam }) {
   document.fonts?.load?.('750 100px "Plus Jakarta Sans"').then(() => {
     drawPlate(canvas)
     plateTexture.needsUpdate = true
+    onChange()
   }).catch(() => {})
 
   // Lamp glows.
