@@ -1,0 +1,326 @@
+// The landing page's single animation loop: smooth scrolling, the story
+// position, the text, the marks over the picture and the 3D scene all move
+// from here. React only renders the markup; nothing in this file sets state.
+import Lenis from 'lenis'
+import { clamp01, copyOpacity, hull, ramp, severityAt, severityColorAt, storyPosition } from './storyMath'
+
+const STILL_TIME = 14
+const px = (n) => n.toFixed(1)
+
+function canUseWebGL() {
+  if (typeof window.WebGL2RenderingContext === 'undefined') return false
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    if (!gl) return false
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
+
+// A closed, rounded path around the projected plume.
+function contourPath(circles) {
+  if (circles.length < 3) return ''
+  const points = []
+  for (const c of circles) {
+    for (let k = 0; k < 10; k += 1) {
+      const a = (k / 10) * Math.PI * 2
+      points.push([c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r])
+    }
+  }
+  const h = hull(points)
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  const start = mid(h[h.length - 1], h[0])
+  let d = `M${px(start[0])} ${px(start[1])}`
+  h.forEach((p, i) => {
+    const m = mid(p, h[(i + 1) % h.length])
+    d += `Q${px(p[0])} ${px(p[1])} ${px(m[0])} ${px(m[1])}`
+  })
+  return `${d}Z`
+}
+
+export function startStory(root, { reduced }) {
+  const stage = root.querySelector('[data-stage]')
+  const mount = stage.querySelector('[data-mount]')
+  const marks = Object.fromEntries([...stage.querySelectorAll('[data-m]')].map((el) => [el.dataset.m, el]))
+  const sections = [...root.querySelectorAll('[data-step]')]
+  const copies = sections.map((el) => el.querySelector('[data-copy]'))
+  const rises = [...root.querySelectorAll('[data-rise]')]
+  const drifts = [...root.querySelectorAll('[data-drift]')]
+  const progress = root.querySelector('[data-progress]')
+  const ladder = root.querySelector('[data-ladder]')
+
+  let destroyed = false
+  let scene = null
+  let lenis = null
+  let frame = 0
+  let steps = []
+  let riseBoxes = []
+  let viewport = window.innerHeight
+  let maxScroll = 1
+  let eased = null
+  let light = 0
+  let clock = reduced ? STILL_TIME : 4
+  let last = 0
+  let severity = ''
+  let step = -1
+  let slow = 0
+  let quality = 1
+  const pointer = { x: 0, y: 0, tx: 0, ty: 0 }
+  const color = {}
+
+  const measure = () => {
+    const y = window.scrollY
+    viewport = window.innerHeight
+    steps = sections.map((el) => {
+      const r = el.getBoundingClientRect()
+      return { top: r.top + y, height: r.height }
+    })
+    riseBoxes = rises.map((el) => {
+      const r = el.getBoundingClientRect()
+      return { top: r.top + y, height: r.height }
+    })
+    maxScroll = Math.max(1, document.documentElement.scrollHeight - viewport)
+  }
+
+  const show = (el, value) => {
+    el.style.opacity = value.toFixed(3)
+    el.style.visibility = value < 0.004 ? 'hidden' : 'visible'
+  }
+
+  const place = (el, x, y) => { el.style.transform = `translate3d(${px(x)}px, ${px(y)}px, 0)` }
+
+  const drawMarks = (q, m) => {
+    const leave = 1 - ramp(q, 3.55, 3.8)
+    const box = ramp(q, 0.84, 1.3)
+    const smoke = ramp(q, 1.88, 2.3)
+    const link = ramp(q, 2.16, 2.42)
+    const plate = ramp(q, 3.9, 4.2) * (1 - ramp(q, 4.5, 4.68))
+    const width = stage.clientWidth
+
+    severityColorAt(q, color)
+    stage.style.setProperty('--sev', `rgb(${Math.round(color.x * 255)} ${Math.round(color.y * 255)} ${Math.round(color.z * 255)})`)
+
+    show(marks.box, box > 0 ? leave : 0)
+    show(marks.boxTag, ramp(q, 1.08, 1.26) * leave)
+    if (box > 0 && leave > 0) {
+      const { x, y, w, h } = m.box
+      for (const [k, v] of Object.entries({ x, y, width: w, height: h })) marks.box.setAttribute(k, px(v))
+      marks.box.style.strokeDashoffset = 1 - box
+      place(marks.boxTag, Math.min(Math.max(x, 12), width - 90), Math.max(y - 30, 64))
+    }
+
+    show(marks.contour, smoke > 0 ? smoke * leave : 0)
+    show(marks.link, link > 0 ? leave : 0)
+    show(marks.node, link * leave)
+    show(marks.smokeTag, ramp(q, 2.2, 2.4) * leave)
+    if (smoke > 0 && leave > 0 && m.plume.length > 3) {
+      marks.contour.setAttribute('d', contourPath(m.plume))
+      const c = m.plume[Math.min(5, m.plume.length - 1)]
+      const from = { x: m.box.x + m.box.w / 2, y: m.box.y }
+      const top = Math.min(...m.plume.map((p) => p.y - p.r))
+      const to = { x: c.x, y: c.y - c.r }
+      const lift = Math.min(from.y, to.y) - 34
+      marks.link.setAttribute('d', `M${px(from.x)} ${px(from.y)}C${px(from.x)} ${px(lift)} ${px(to.x)} ${px(lift)} ${px(to.x)} ${px(to.y)}`)
+      marks.link.style.strokeDashoffset = 1 - link
+      marks.node.setAttribute('cx', px(to.x))
+      marks.node.setAttribute('cy', px(to.y))
+      const far = m.plume[m.plume.length - 1]
+      place(marks.smokeTag, Math.min(Math.max(far.x - far.r * 0.4, 12), width - 170), Math.max(top - 38, 64))
+    }
+
+    show(marks.plate, plate)
+    show(marks.plateTag, ramp(q, 4.1, 4.3) * (1 - ramp(q, 4.5, 4.66)))
+    if (plate > 0) {
+      const pad = Math.max(6, m.plate.w * 0.05)
+      const r = { x: m.plate.x - pad, y: m.plate.y - pad, width: m.plate.w + pad * 2, height: m.plate.h + pad * 2 }
+      for (const [k, v] of Object.entries(r)) marks.plate.setAttribute(k, px(v))
+      marks.plate.style.strokeDashoffset = 1 - plate
+      place(marks.plateTag, r.x, r.y + r.height + 12)
+    }
+  }
+
+  const update = (now) => {
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016)
+    last = now
+    const scroll = window.scrollY
+    const q = storyPosition(steps, scroll, viewport)
+    if (eased === null) eased = q
+    eased += (q - eased) * (reduced ? 1 : 1 - Math.exp(-dt * 7.5))
+    if (Math.abs(q - eased) < 0.0002) eased = q
+
+    progress.style.transform = `scaleY(${clamp01(scroll / maxScroll).toFixed(4)})`
+
+    const current = Math.round(Math.min(sections.length - 1, Math.max(0, q - 0.25)))
+    if (current !== step) {
+      step = current
+      stage.dataset.at = String(step)
+    }
+    const at = reduced ? step + 0.49 : eased
+    const level = severityAt(at)
+    if (level !== severity) {
+      severity = level
+      ladder.dataset.level = level
+      marks.smokeText.textContent = { low: 'Low', moderate: 'Moderate', high: 'High' }[level]
+    }
+
+    if (!reduced) {
+      copies.forEach((el, i) => {
+        if (!el) return
+        const o = copyOpacity(i, q)
+        show(el, o)
+        el.style.transform = q < i ? `translate3d(0, ${px((1 - o) * 46)}px, 0)` : `translate3d(0, ${px((o - 1) * 46)}px, 0)`
+      })
+      rises.forEach((el, i) => {
+        const { top, height } = riseBoxes[i]
+        const p = clamp01((scroll + viewport - top) / (viewport * 0.72 + Math.min(height, viewport) * 0.25))
+        el.style.setProperty('--p', (1 - (1 - p) ** 3).toFixed(4))
+      })
+      const inter = steps[5]
+      if (inter && scroll > inter.top - viewport && scroll < inter.top + inter.height) {
+        const p = (scroll - inter.top + viewport) / (inter.height + viewport)
+        drifts.forEach((el) => {
+          el.style.transform = `translate3d(${((p - 0.5) * Number(el.dataset.drift)).toFixed(3)}vw, 0, 0)`
+        })
+      }
+    }
+
+    const fifth = steps[5]
+    const final = steps[6]
+    const out = fifth ? ramp(scroll, fifth.top + fifth.height - viewport * 0.95, fifth.top + fifth.height - viewport * 0.35) : 0
+    const back = final ? ramp(scroll, final.top - viewport * 0.8, final.top - viewport * 0.15) : 0
+    const visible = Math.max((1 - out) * (1 - 0.3 * ramp(q, 4.7, 5)), back)
+    show(stage, visible)
+
+    if (!scene || visible < 0.004) return false
+    if (reduced) light = 1
+    else {
+      clock += dt
+      light = Math.min(1, light + dt / 1.5)
+      pointer.x += (pointer.tx - pointer.x) * (1 - Math.exp(-dt * 3.5))
+      pointer.y += (pointer.ty - pointer.y) * (1 - Math.exp(-dt * 3.5))
+    }
+    const lit = 1 - (1 - light) ** 3
+    drawMarks(at, scene.render({ q: at, view: reduced ? 0.5 : at, time: clock, light: lit, pointer }))
+    return true
+  }
+
+  // Lower the resolution, never the motion, when the machine cannot keep up.
+  const watchSpeed = (ms) => {
+    if (ms > 250) return
+    slow = slow * 0.96 + (ms > 21 ? 1 : 0) * 0.04
+    if (slow > 0.6 && quality > 0.66) {
+      quality -= 0.17
+      slow = 0
+      scene.setQuality(quality)
+    }
+  }
+
+  const loop = (now) => {
+    frame = requestAnimationFrame(loop)
+    lenis?.raf(now)
+    const ms = now - last
+    if (update(now) && light === 1) watchSpeed(ms)
+  }
+
+  const once = () => {
+    if (!reduced || frame) return
+    frame = requestAnimationFrame((now) => {
+      frame = 0
+      update(now)
+    })
+  }
+
+  const onResize = () => {
+    measure()
+    scene?.resize()
+    once()
+  }
+  const onPointer = (e) => {
+    if (e.pointerType === 'touch') return
+    pointer.tx = (e.clientX / window.innerWidth) * 2 - 1
+    pointer.ty = (e.clientY / window.innerHeight) * 2 - 1
+  }
+  const onVisible = () => {
+    cancelAnimationFrame(frame)
+    frame = 0
+    last = 0
+    if (document.hidden) return
+    if (reduced) once()
+    else frame = requestAnimationFrame(loop)
+  }
+
+  const goTo = (target, immediate = false) => {
+    if (lenis) lenis.scrollTo(target, { immediate, duration: 1.5, easing: (t) => 1 - (1 - t) ** 4 })
+    else target.scrollIntoView()
+  }
+  // In-page links glide through lenis, and still move focus and the address.
+  const onClick = (e) => {
+    const link = e.target.closest?.('a[href^="#"]')
+    if (!link || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    const target = document.getElementById(link.getAttribute('href').slice(1))
+    if (!target) return
+    e.preventDefault()
+    window.history.replaceState(window.history.state, '', link.getAttribute('href'))
+    target.focus({ preventScroll: true })
+    goTo(target)
+  }
+
+  const toStatic = () => {
+    stage.dataset.stage = 'static'
+    scene?.dispose()
+    scene = null
+  }
+
+  const load = async () => {
+    if (!canUseWebGL()) return toStatic()
+    try {
+      const { createScene } = await import('./scene/createScene')
+      if (destroyed) return undefined
+      const made = await createScene(mount, { onLost: toStatic })
+      if (destroyed) return made.dispose()
+      scene = made
+      onResize()
+      stage.dataset.stage = 'live'
+    } catch {
+      if (!destroyed) toStatic()
+    }
+    return undefined
+  }
+
+  measure()
+  if (!reduced) {
+    lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 1, autoRaf: false })
+    window.addEventListener('pointermove', onPointer, { passive: true })
+  }
+  window.addEventListener('resize', onResize)
+  window.addEventListener('scroll', once, { passive: true })
+  document.addEventListener('visibilitychange', onVisible)
+  root.addEventListener('click', onClick)
+  const observer = new ResizeObserver(onResize)
+  observer.observe(root)
+  const hash = window.location.hash.slice(1)
+  const initial = hash && document.getElementById(hash)
+  if (initial && root.contains(initial)) goTo(initial, true)
+  onVisible()
+  // Let the headline and the buttons paint before the 3D code is fetched.
+  const timer = setTimeout(load, 60)
+
+  return () => {
+    destroyed = true
+    clearTimeout(timer)
+    cancelAnimationFrame(frame)
+    observer.disconnect()
+    window.removeEventListener('resize', onResize)
+    window.removeEventListener('scroll', once)
+    window.removeEventListener('pointermove', onPointer)
+    document.removeEventListener('visibilitychange', onVisible)
+    root.removeEventListener('click', onClick)
+    lenis?.destroy()
+    scene?.dispose()
+    scene = null
+    for (const el of [...copies, ...drifts, stage]) el?.removeAttribute('style')
+    stage.dataset.stage = 'loading'
+  }
+}

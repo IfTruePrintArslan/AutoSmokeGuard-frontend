@@ -1,0 +1,173 @@
+// Owns the renderer and the 3D objects. It has no loop of its own: the page's
+// single animation loop calls `render` with the story position.
+import { LinearSRGBColorSpace, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import { createTruck, EXHAUST, PLATE, TRUCK_BOUNDS } from './truck'
+import { createRoad } from './road'
+import { createPlume, plumeAt } from './plume'
+import { poseAt } from './camera'
+import { severityColorAt, ramp } from '../storyMath'
+
+const FOV = 32
+const SPEED = 7.5
+
+export async function createScene(host, { onLost }) {
+  const small = window.innerWidth < 900
+  const canvas = document.createElement('canvas')
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
+  renderer.outputColorSpace = LinearSRGBColorSpace // the shaders write display colours directly
+  renderer.setClearColor(0x0a0a0a, 1)
+  const scene = new Scene()
+  const camera = new PerspectiveCamera(FOV, 1, 0.1, 140)
+
+  const truck = createTruck({ pointCount: small ? 9000 : 22000 })
+  const road = createRoad({ small })
+  const plume = createPlume(small ? { puffs: 150, motes: 600 } : { puffs: 260, motes: 1400 })
+  truck.mirror.traverse((o) => { o.renderOrder = -2 })
+  scene.add(truck.mirror, road.group, truck.group, plume.group)
+  road.uniforms.uTint.value = plume.uniforms.uTint.value
+
+  let width = 1
+  let height = 1
+  let quality = 1
+  let disposed = false
+
+  const resize = () => {
+    width = Math.max(1, host.clientWidth)
+    height = Math.max(1, host.clientHeight)
+    const ratio = Math.max(0.75, Math.min(window.devicePixelRatio || 1, 1.5) * quality)
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(width, height, false)
+    camera.aspect = width / height
+    const scale = (height * ratio) / (2 * Math.tan((FOV * Math.PI) / 360))
+    truck.shared.uScale.value = scale
+    road.uniforms.uScale.value = scale
+    plume.uniforms.uScale.value = scale
+  }
+
+  const handleLost = (event) => {
+    event.preventDefault()
+    if (!disposed) onLost()
+  }
+  canvas.addEventListener('webglcontextlost', handleLost)
+
+  const pose = {}
+  const v = new Vector3()
+  const corners = []
+  for (const x of [0, 1]) for (const y of [0, 1]) for (const z of [0, 1]) {
+    const pick = (i, axis) => TRUCK_BOUNDS[i ? 'max' : 'min'][axis]
+    corners.push(new Vector3(pick(x, 0), pick(y, 1), pick(z, 2)))
+  }
+  const project = (x, y, z) => {
+    v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse)
+    const depth = -v.z
+    v.applyMatrix4(camera.projectionMatrix)
+    return { x: (v.x * 0.5 + 0.5) * width, y: (0.5 - v.y * 0.5) * height, depth }
+  }
+
+  const marks = { box: null, plume: [], exhaust: null, plate: null }
+  const measureMarks = (time) => {
+    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity
+    for (const c of corners) {
+      const p = project(c.x, c.y, c.z)
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y)
+    }
+    marks.box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+    marks.plume = []
+    const focal = height / (2 * Math.tan((FOV * Math.PI) / 360))
+    const at = {}
+    for (let i = 0; i < 11; i += 1) {
+      const life = 0.015 + (i / 10) * 0.66
+      plumeAt(life, at)
+      const p = project(at.x, Math.max(at.y, at.r * 0.55), at.z)
+      if (p.depth < 0.5) continue
+      const wobble = 1 + 0.07 * Math.sin(i * 1.9 - time * 1.1) + 0.05 * Math.sin(i * 3.1 + time * 0.8)
+      marks.plume.push({ x: p.x, y: p.y, r: (at.r * 1.02 * wobble * focal) / p.depth })
+    }
+    marks.exhaust = project(EXHAUST.x, EXHAUST.y, EXHAUST.z)
+    const half = PLATE.width / 2
+    const ps = [[-half, -1], [half, -1], [half, 1], [-half, 1]].map(([z, s]) => project(PLATE.x, PLATE.y + (s * PLATE.height) / 2, z))
+    const xs = ps.map((p) => p.x)
+    const ys = ps.map((p) => p.y)
+    marks.plate = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+    return marks
+  }
+
+  const tint = plume.uniforms.uTint.value
+
+  // q: story position; view: camera position on the same scale (it stays put
+  // for reduced motion); time in seconds; light 0..1; pointer {x, y}
+  const render = ({ q, view, time, light, pointer }) => {
+    const wide = width >= 900
+    poseAt(view, { wide, aspect: width / height }, pose)
+    const sway = Math.sin(time * 0.31) * 0.012
+    const az = pose.az + pointer.x * 0.06 + sway
+    const el = Math.max(0.035, pose.el - pointer.y * 0.03 + Math.sin(time * 0.23) * 0.004)
+    const c = Math.cos(el)
+    camera.position.set(pose.x + pose.dist * Math.sin(az) * c, pose.y + pose.dist * Math.sin(el), pose.z + pose.dist * Math.cos(az) * c)
+    camera.lookAt(pose.x, pose.y, pose.z)
+    camera.setViewOffset(width, height, -pose.shiftX * width, pose.shiftY * height, width, height)
+    camera.updateMatrixWorld()
+
+    const travel = time * SPEED
+    truck.update(travel, light)
+    // The scan runs nose to tail while the camera swings round.
+    truck.shared.uScanOn.value = ramp(q, 0.72, 0.9) * (1 - 0.75 * ramp(q, 1.45, 1.9)) * (1 - ramp(q, 3.6, 3.9))
+    truck.shared.uScanX.value = 3.6 - 8.4 * ramp(q, 0.78, 1.42)
+
+    road.uniforms.uTravel.value = travel
+    road.uniforms.uTime.value = time
+    road.uniforms.uLight.value = light
+
+    const marked = ramp(q, 1.9, 2.3) * (1 - ramp(q, 3.62, 3.92))
+    severityColorAt(q, tint)
+    road.uniforms.uTintOn.value = marked
+    const u = plume.uniforms
+    u.uTime.value = time
+    u.uLight.value = light
+    u.uMark.value = marked
+    u.uDark.value = ramp(q, 3.15, 3.45) * (1 - ramp(q, 3.7, 4))
+    u.uDensity.value = 0.72 - 0.3 * ramp(q, 1.5, 2) + 0.2 * ramp(q, 3.0, 3.2) + 0.38 * ramp(q, 3.25, 3.46)
+      - 0.62 * ramp(q, 3.6, 3.95) + 0.34 * ramp(q, 4.55, 5)
+
+    renderer.render(scene, camera)
+    return measureMarks(time)
+  }
+
+  resize()
+  poseAt(0.5, { wide: width >= 900, aspect: width / height }, pose)
+  let broken = false
+  renderer.debug.onShaderError = () => { broken = true }
+  await renderer.compileAsync(scene, camera)
+  renderer.render(scene, camera)
+  if (broken) {
+    renderer.dispose()
+    throw new Error('The 3D scene could not be drawn')
+  }
+  host.appendChild(canvas)
+
+  return {
+    render,
+    resize,
+    setQuality(next) {
+      quality = next
+      resize()
+    },
+    dispose() {
+      disposed = true
+      canvas.removeEventListener('webglcontextlost', handleLost)
+      scene.traverse((o) => {
+        o.geometry?.dispose()
+        const list = Array.isArray(o.material) ? o.material : [o.material]
+        list.forEach((m) => {
+          if (!m) return
+          m.map?.dispose()
+          m.dispose()
+        })
+      })
+      plume.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss()
+      canvas.remove()
+    },
+  }
+}
