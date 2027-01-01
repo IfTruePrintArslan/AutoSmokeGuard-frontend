@@ -34,13 +34,6 @@ export default function Accuracy() {
           <figcaption>Clean videos. Filled: false alarm.</figcaption>
         </figure>
       </div>
-      <div className="lp-limits">
-        <h3>What it cannot do yet</h3>
-        <p>
-          Thin or very short smoke is still hard: it misses about half of it on ordinary roads. It marks smoke, it does
-          not measure emissions, so a person should check the result.
-        </p>
-      </div>
     </section>
   )
 }

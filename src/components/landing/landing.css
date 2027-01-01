@@ -1120,25 +1120,6 @@ html.lenis body {
   font-size: 15px;
 }
 
-.lp-limits {
-  display: grid;
-  grid-template-columns: 19fr 42fr;
-  gap: clamp(32px, 5vw, 90px);
-  margin-top: clamp(80px, 15vh, 170px);
-}
-
-.lp-limits h3 {
-  font-size: clamp(25px, 2.3vw, 40px);
-  line-height: 1.06;
-}
-
-.lp-limits p {
-  max-width: 33em;
-  color: #d6d6d6;
-  font-size: clamp(18px, 1.55vw, 25px);
-  line-height: 1.5;
-}
-
 /* ── Close ── */
 .lp-final {
   display: flex;
@@ -1260,8 +1241,7 @@ html.lenis body {
   .lp-result-history .lp-result-text,
   .lp-proof,
   .lp-videos,
-  .lp-made-pin,
-  .lp-limits {
+  .lp-made-pin {
     grid-template-columns: minmax(0, 1fr);
     gap: 44px;
   }
@@ -1282,10 +1262,6 @@ html.lenis body {
   .lp-result-dash .lp-result-text {
     order: -1;
     padding-bottom: 0;
-  }
-
-  .lp-limits {
-    gap: 18px;
   }
 
   .lp-row {
