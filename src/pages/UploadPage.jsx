@@ -17,6 +17,7 @@ import { addFiles as addFilesAction, uploadFile, removeFile } from '../features/
 import { fetchSettings } from '../features/settings/settingsSlice'
 import { pushToast } from '../features/ui/uiSlice'
 import useMediaQuery from '../hooks/useMediaQuery'
+import { activeDetector } from '../lib/detectors'
 
 /* ─────────────────────────────────────────────
    Constants & validation — the hardcoded lists below are ONLY the fallback
@@ -68,11 +69,15 @@ function IconUpload() {
    Main page
 ───────────────────────────────────────────── */
 
-/* Friendly name for the backend's detector id (runtime.detector_model), e.g.
+/* Shown where the server has not said which model runs: never guess one. */
+const UNNAMED_MODEL = 'Chosen by the system'
+
+/* Friendly name for the backend's vehicle detector id (runtime.detector_model), e.g.
    yolo11n -> "YOLO11n", yolov8n -> "YOLOv8n". Unknown ids are shown as-is;
-   an absent field (older backend) keeps the historical "YOLO11n" label. */
+   an absent field (settings not loaded, or an older backend) names none, as
+   the backend's default depends on what is installed. */
 function detectorDisplayName(id) {
-  if (typeof id !== 'string' || !id.trim()) return 'YOLO11n'
+  if (typeof id !== 'string' || !id.trim()) return UNNAMED_MODEL
   const raw = id.trim()
   const m = /^yolo(v?)(\d+)([a-z]?)$/i.exec(raw)
   if (!m) return raw
@@ -93,7 +98,9 @@ export default function UploadPage() {
   const liveSettingsStatus = useSelector((s) => s.settings.status)
   const liveSettingsError = useSelector((s) => s.settings.error)
   const display = resolveDisplaySettings(settings, liveSettings)
-  const detectorLabel = detectorDisplayName(liveSettings?.runtime?.detector_model)
+  const runtime = liveSettings?.runtime
+  const smokeModelLabel = (runtime && activeDetector(runtime)) || UNNAMED_MODEL
+  const vehicleModelLabel = detectorDisplayName(runtime?.detector_model)
   const { frameSampling, sensitivity, autoPdf } = display
   const isCustom =
     settings.sensitivity != null || settings.frameSampling != null || settings.autoPdf != null
@@ -404,16 +411,30 @@ export default function UploadPage() {
             </div>
           </div>
           <div className="pt-1.5 pb-[18px] px-[18px]">
-            {/* The user does not choose the models, so this is a read-out, not a
-                picker. */}
-            <label id="detection-model-label" className="block text-[12.5px] font-[560] text-[#d4d4d4] mt-4 mb-2">Detection model</label>
-            <div
-              aria-labelledby="detection-model-label"
-              className="h-9 flex items-center rounded-[9px] border border-line-2 bg-bg-2 px-3 text-[13px] text-text-2"
-            >
-              {detectorLabel}
-            </div>
-            <p className="text-[11px] text-muted mt-1.5">Chosen by the system. Videos may also use a second vehicle detector, and smoke is found by a separate model.</p>
+            {/* The user does not choose the models, so these are read-outs, not
+                pickers. */}
+            {[
+              ['smoke-model-label', 'Smoke detection', smokeModelLabel],
+              ['vehicle-model-label', 'Vehicle detection', vehicleModelLabel],
+            ].map(([id, label, model]) => (
+              <div key={id}>
+                <label id={id} className="block text-[12.5px] font-[560] text-[#d4d4d4] mt-4 mb-2">{label}</label>
+                {/* min-h, not h: a backup detector's name takes two lines. */}
+                <div
+                  aria-labelledby={id}
+                  className="min-h-9 flex items-center rounded-[9px] border border-line-2 bg-bg-2 px-3 py-1.5 text-[13px] text-text-2"
+                >
+                  {model}
+                </div>
+              </div>
+            ))}
+            {/* Both extras of a video belong to the smoke map, and either can be
+                left out. */}
+            <p data-testid="model-help" className="text-[11px] text-muted mt-1.5">
+              {runtime?.smoke_map === true
+                ? 'Chosen by the system. Videos may also use a motion model and a second vehicle detector.'
+                : 'Chosen by the system.'}
+            </p>
 
             <label className="block text-[12.5px] font-[560] text-[#d4d4d4] mt-4 mb-2">Smoke sensitivity</label>
             <div className="pt-1.5 px-0.5">

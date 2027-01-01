@@ -150,38 +150,93 @@ describe('UploadPage', () => {
     expect(document.body.textContent).not.toMatch(/2 GB/)
   })
 
+  const withRuntime = (runtime) =>
+    api.apiGet.mockResolvedValue({
+      allowed_image_formats: ['jpg'], allowed_video_formats: ['mp4'], max_upload_mb: 512,
+      runtime,
+    })
+
+  // The read-only box that a model label names.
+  const modelRow = (label) => {
+    const heading = screen.getByText(label, { selector: 'label' })
+    return document.querySelector(`[aria-labelledby="${heading.id}"]`)
+  }
+
+  const MOTION_HELP = 'Chosen by the system. Videos may also use a motion model and a second vehicle detector.'
+  const PLAIN_HELP = 'Chosen by the system.'
+  // A row can read "Chosen by the system" too, so the help text has its own query.
+  const helpText = () => screen.getByTestId('model-help').textContent
+
   it.each([
     ['yolo11n', 'YOLO11n'],
     ['yolov8n', 'YOLOv8n'],
     ['rtdetr-l', 'rtdetr-l'],
   ])('shows the detector from /api/settings runtime.detector_model (%s -> %s)', async (id, label) => {
-    api.apiGet.mockResolvedValue({
-      allowed_image_formats: ['jpg'], allowed_video_formats: ['mp4'], max_upload_mb: 512,
-      runtime: { detector_model: id },
-    })
+    withRuntime({ detector_model: id })
     renderUploadPage()
-    expect(await screen.findByText(label)).toBeInTheDocument()
+    await waitFor(() => expect(modelRow('Vehicle detection')).toHaveTextContent(label))
   })
 
-  it('falls back to "YOLO11n" when the backend does not expose detector_model', async () => {
+  it('names the smoke model and the vehicle model in separate rows', async () => {
+    withRuntime({ smoke_detector: 'Smoke map (DINOv3)', smoke_map: true, detector_model: 'yolo11s' })
     renderUploadPage()
-    await screen.findByText('Analysis settings')
-    expect(screen.getByText('YOLO11n')).toBeInTheDocument()
+    await waitFor(() => expect(modelRow('Smoke detection')).toHaveTextContent('Smoke map (DINOv3)'))
+    expect(modelRow('Vehicle detection')).toHaveTextContent('YOLO11s')
+    expect(helpText()).toBe(MOTION_HELP)
+    expect(screen.queryByText('Detection model')).not.toBeInTheDocument()
+  })
+
+  it('names the backup smoke detector when the server reports it, and mentions no video extras', async () => {
+    withRuntime({ smoke_detector: 'Backup: SmokeUNet', smoke_map: false, detector_model: 'yolo11n' })
+    renderUploadPage()
+    await waitFor(() => expect(modelRow('Smoke detection')).toHaveTextContent('Backup: SmokeUNet'))
+    expect(helpText()).toBe(PLAIN_HELP)
+    expect(document.body.textContent).not.toMatch(/motion model|second vehicle detector/)
+  })
+
+  it.each([
+    [{ smoke_map: true }, 'Smoke map (DINOv3)'],
+    [{ smoke_map: false }, 'Backup: SmokeUNet'],
+    [{ smoke_detector: '' }, 'Chosen by the system'],
+    [{}, 'Chosen by the system'],
+  ])('names the smoke model of an older server as the Settings page does (%o)', async (runtime, label) => {
+    withRuntime({ ...runtime, detector_model: 'yolo11n' })
+    renderUploadPage()
+    // The vehicle name shows that the settings have arrived.
+    await waitFor(() => expect(modelRow('Vehicle detection')).toHaveTextContent('YOLO11n'))
+    expect(modelRow('Smoke detection')).toHaveTextContent(label)
+  })
+
+  it('guesses neither model while the settings are missing', async () => {
+    api.apiGet.mockRejectedValue(new Error('Network error'))
+    renderUploadPage()
+    await screen.findByRole('alert')
+    expect(modelRow('Smoke detection')).toHaveTextContent('Chosen by the system')
+    expect(modelRow('Vehicle detection')).toHaveTextContent('Chosen by the system')
+    expect(helpText()).toBe(PLAIN_HELP)
+  })
+
+  it('names no vehicle model when the backend does not expose detector_model', async () => {
+    withRuntime({ smoke_detector: 'Smoke map (DINOv3)', smoke_map: true })
+    renderUploadPage()
+    await waitFor(() => expect(modelRow('Smoke detection')).toHaveTextContent('Smoke map (DINOv3)'))
+    expect(modelRow('Vehicle detection')).toHaveTextContent('Chosen by the system')
+    expect(document.body.textContent).not.toMatch(/YOLO/)
   })
 
   it('does not offer a fake multi-model choice, and drops the two toggles that do nothing (D27)', async () => {
+    withRuntime({ smoke_detector: 'Smoke map (DINOv3)', smoke_map: true, detector_model: 'yolo11s' })
     renderUploadPage()
 
-    await screen.findByText('Analysis settings')
+    await screen.findByText('YOLO11s')
 
     // The old <Select aria-label="Detection model"> (Radix renders
     // role="combobox") implied three real choices; only one model ever
     // actually ran server-side.
-    expect(screen.queryByRole('combobox', { name: /detection model/i })).not.toBeInTheDocument()
-    expect(screen.getByText('YOLO11n')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: /detection|model/i })).not.toBeInTheDocument()
 
     expect(screen.queryByText(/only one detection model/i)).not.toBeInTheDocument()
-    expect(screen.getByText(/may also use a second vehicle detector/i)).toBeInTheDocument()
+    expect(helpText()).toBe(MOTION_HELP)
     expect(screen.getByLabelText('Auto-generate PDF report')).toBeInTheDocument()
     expect(screen.queryByLabelText(/license plate redaction/i)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/night-mode enhancement/i)).not.toBeInTheDocument()
