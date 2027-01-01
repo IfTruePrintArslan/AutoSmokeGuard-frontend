@@ -55,26 +55,29 @@ const STEPS = [
   },
 ]
 
-// The path from the clip to the report. `data-rise` lets `story.js` ease each
-// row in on scroll; without it, or with reduced motion, every row is simply there.
+// The path from the clip to the report. On scroll `reveal.js` draws the line and
+// lights up each stop as it gets there; untouched, or with reduced motion, the
+// whole path is simply there.
 export default function Models() {
   return (
     <section id="models" tabIndex={-1} className="lp-models" aria-labelledby="lp-models-title">
       <div className="lp-models-head">
-        <h2 id="lp-models-title">Seven models, one answer.</h2>
-        <p>
+        <h2 id="lp-models-title" data-in>Seven models, one answer.</h2>
+        <p data-in>
           A model is a computer program that has learned from examples. Here are the seven we use, in order, and why. We
           trained two of them ourselves.
         </p>
       </div>
 
-      <div className="lp-path">
-        <p className="lp-path-end lp-path-start">Your photo or video</p>
+      <div className="lp-path" data-path>
+        <i className="lp-path-line" data-line aria-hidden="true" />
+        <i className="lp-path-tip" data-tip aria-hidden="true" />
+        <p className="lp-path-end lp-path-start" data-stop>Your photo or video</p>
         <ol>
           {STEPS.map((s) => (
-            <li key={s.name} data-rise className={s.ours ? 'is-ours' : undefined}>
+            <li key={s.name} data-stop className={s.ours ? 'is-ours' : undefined}>
               <div className="lp-path-row">
-                <div>
+                <div className="lp-path-job">
                   <h3>{s.job}</h3>
                   {(s.ours || s.videosOnly) && (
                     <p className="lp-path-tags">
@@ -93,10 +96,10 @@ export default function Models() {
             </li>
           ))}
         </ol>
-        <p className="lp-path-end lp-path-finish">The report</p>
+        <p className="lp-path-end lp-path-finish" data-stop>The report</p>
       </div>
 
-      <p className="lp-models-rules">
+      <p className="lp-models-rules" data-in>
         Clear rules that we wrote decide which vehicle the smoke belongs to, and whether it is low, moderate or high. Each job gets a model made for it, so every part can be improved on its own.
       </p>
     </section>

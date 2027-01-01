@@ -3,6 +3,7 @@
 // from here. React only renders the markup; nothing in this file sets state.
 import Lenis from 'lenis'
 import { closedPath, topAt } from './scene/outline'
+import { createReveals } from './reveal'
 import { createQuality } from './sharpness'
 import { clamp01, copyOpacity, isMeasured, journeyLook, MADE, ramp, severityAt, severityColorAt, storyPosition } from './storyMath'
 
@@ -30,6 +31,7 @@ export function startStory(root, { reduced }) {
   const copies = sections.map((el) => el.querySelector('[data-copy]'))
   const rises = [...root.querySelectorAll('[data-rise]')]
   const drifts = [...root.querySelectorAll('[data-drift]')]
+  const reveals = reduced ? null : createReveals(root)
   const makingSteps = [...root.querySelectorAll('[data-journey-step]')]
   const makingCopies = makingSteps.map((el) => el.querySelector('[data-copy]'))
   const progress = root.querySelector('[data-progress]')
@@ -71,6 +73,7 @@ export function startStory(root, { reduced }) {
       return { top: r.top + y, height: r.height }
     }
     steps = sections.map(box)
+    reveals?.measure(y, viewport)
     riseBoxes = rises.map(box)
     const parts = makingSteps.map(box)
     const end = parts[parts.length - 1]
@@ -251,6 +254,7 @@ export function startStory(root, { reduced }) {
       // Without real positions nothing may be hidden or moved.
       copies.forEach((el) => el?.removeAttribute('style'))
       rises.forEach((el) => el.style.removeProperty('--p'))
+      reveals?.complete()
     } else if (!reduced) {
       copies.forEach((el, i) => {
         if (el) moveCopy(el, i, q)
@@ -260,6 +264,7 @@ export function startStory(root, { reduced }) {
         const p = clamp01((scroll + viewport - top) / (viewport * 0.72 + Math.min(height, viewport) * 0.25))
         el.style.setProperty('--p', (1 - (1 - p) ** 3).toFixed(4))
       })
+      reveals.update(scroll)
       const inter = steps[5]
       if (inter && scroll > inter.top - viewport && scroll < inter.top + inter.height) {
         const p = (scroll - inter.top + viewport) / (inter.height + viewport)
@@ -416,6 +421,7 @@ export function startStory(root, { reduced }) {
     lenis?.destroy()
     scene?.dispose()
     scene = null
+    reveals?.complete()
     for (const el of [...copies, ...makingCopies, ...drifts, stage]) el?.removeAttribute('style')
     stage.dataset.stage = 'loading'
     delete stage.dataset.frame

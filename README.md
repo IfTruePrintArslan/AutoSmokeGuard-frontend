@@ -43,6 +43,10 @@ so neither `/login` nor the app ever loads it. Without WebGL (or after a lost
 context) a flat drawing takes its place; with `prefers-reduced-motion` the
 camera stays still and Lenis is not started. All its CSS is prefixed `.lp`.
 
+`reveal.js` moves the training-data and models sections with the scroll: the
+squares arrive group by group and the line between the models draws itself. The
+same loop calls it, and without it both sections are simply complete.
+
 The training-data part takes every number from
 `components/landing/trainingNumbers.js`; change them only there. The four steps
 below it, which show how a synthetic picture is made, reuse the 3D scene inside
