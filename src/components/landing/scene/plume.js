@@ -6,6 +6,7 @@ import {
   LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, Points, RGBAFormat, ShaderMaterial, Vector3,
 } from 'three'
 import { EXHAUST, LIGHT } from './truck'
+import { ramp } from '../storyMath'
 
 const TILE = 128
 
@@ -99,7 +100,7 @@ const PATH = /* glsl */ `
 
 const puffVertex = /* glsl */ `
   attribute vec4 aSeed; attribute vec4 aShape;
-  uniform float uRate; uniform float uDensity;
+  uniform float uRate; uniform float uDensity; uniform float uGrown;
   varying vec2 vUv; varying vec2 vTile; varying vec3 vP; varying float vA; varying vec2 vRot; varying float vLife; varying vec3 vC;
   ${PATH}
   void main() {
@@ -125,12 +126,13 @@ const puffVertex = /* glsl */ `
     vLife = life;
     vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 1.5) * mix(1.0, 0.95, life) * uDensity;
     vA = min(vA, 0.96);
+    vA *= 1.0 - smoothstep(uGrown - 0.16, uGrown, life);
     vA *= smoothstep(0.7, 2.4, -(viewMatrix * vec4(c, 1.0)).z);
     gl_Position = projectionMatrix * mv;
   }`
 
 const puffFragment = /* glsl */ `
-  uniform sampler2D uMap; uniform vec3 uTint; uniform float uMark; uniform float uLight; uniform float uDark;
+  uniform sampler2D uMap; uniform vec3 uTint; uniform float uMark; uniform float uLight; uniform float uDark; uniform float uRaw;
   varying vec2 vUv; varying vec2 vTile; varying vec3 vP; varying float vA; varying vec2 vRot; varying float vLife; varying vec3 vC;
   ${LIGHT}
   void main() {
@@ -147,6 +149,7 @@ const puffFragment = /* glsl */ `
     vec3 col = shade + vec3(1.0, 0.95, 0.87) * beam * (0.02 + 0.85 * top * top);
     col += vec3(0.5, 0.56, 0.64) * 0.09 * back;
     col *= mix(1.0, 0.72, uDark);
+    col = mix(col, vec3(0.13, 0.14, 0.16) + 0.2 * top, uRaw); // not lit by the scene yet
     float lum = dot(col, vec3(0.33));
     col = mix(col, uTint * (0.05 + lum * 1.3), uMark * 0.6);
     float a = t.r * vA;
@@ -159,7 +162,7 @@ const puffFragment = /* glsl */ `
 
 const moteVertex = /* glsl */ `
   attribute vec4 aSeed;
-  uniform float uRate; uniform float uScale; uniform float uMark; uniform float uDensity; uniform float uLight;
+  uniform float uRate; uniform float uScale; uniform float uMark; uniform float uDensity; uniform float uLight; uniform float uRaw; uniform float uGrown;
   varying float vA; varying float vBeam;
   ${PATH}
   ${LIGHT}
@@ -173,18 +176,19 @@ const moteVertex = /* glsl */ `
     c += swirl(c * 0.9 + vec3(uTime * 0.55, 0.0, 0.0), uTime) * 0.2 * r;
     vec4 mv = viewMatrix * vec4(c, 1.0);
     vBeam = beamAt(c);
-    vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 0.9) * (0.03 + 0.09 * vBeam + 0.36 * uMark) * uLight * min(uDensity + 0.2, 1.0);
+    vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 0.9) * (0.03 + 0.09 * vBeam + 0.36 * uMark + 0.5 * uRaw) * uLight * min(uDensity + 0.2, 1.0);
     vA *= smoothstep(0.02, 0.2, c.y) * smoothstep(0.7, 2.0, -mv.z);
+    vA *= 1.0 - smoothstep(uGrown - 0.16, uGrown, life);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp(uScale * (0.012 + 0.014 * aSeed.w) / -mv.z, 1.0, 4.5);
   }`
 
 const moteFragment = /* glsl */ `
-  uniform vec3 uTint; uniform float uMark;
+  uniform vec3 uTint; uniform float uMark; uniform float uRaw;
   varying float vA; varying float vBeam;
   void main() {
     float d = length(gl_PointCoord - 0.5);
-    vec3 col = mix(vec3(1.0, 0.96, 0.9), uTint, uMark);
+    vec3 col = mix(vec3(1.0, 0.96, 0.9), uTint, max(uMark, uRaw));
     gl_FragColor = vec4(col * vA * smoothstep(0.5, 0.15, d), 1.0);
   }`
 
@@ -192,7 +196,7 @@ export function createPlume({ puffs, motes, beam }) {
   const group = new Group()
   const map = puffTexture()
   const uniforms = {
-    uTime: { value: 0 }, uRate: { value: 0.115 }, uDensity: { value: 0.7 }, uMark: { value: 0 }, uDark: { value: 0 },
+    uTime: { value: 0 }, uRate: { value: 0.115 }, uDensity: { value: 0.7 }, uMark: { value: 0 }, uDark: { value: 0 }, uRaw: { value: 0 }, uGrown: { value: 2 },
     uTint: { value: new Vector3(1, 1, 1) }, uLight: { value: 0 }, uMap: { value: map }, uBeam: beam, uFrom: { value: EXHAUST }, uScale: { value: 800 },
   }
   const quad = new PlaneGeometry(1, 1)
@@ -256,7 +260,8 @@ export function createPlume({ puffs, motes, beam }) {
       out.x = x
       out.y = Math.max(y, out.r * 0.4)
       out.z = z
-      out.a = Math.min(1, life / 0.05) * (1 - life) ** 1.5
+      const grown = uniforms.uGrown.value
+      out.a = Math.min(1, life / 0.05) * (1 - life) ** 1.5 * (1 - ramp(life, grown - 0.16, grown))
     })
     return list
   }

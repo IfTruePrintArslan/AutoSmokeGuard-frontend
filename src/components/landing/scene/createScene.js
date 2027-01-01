@@ -5,12 +5,14 @@ import { createTruck, PLATE, TRUCK_BOUNDS } from './truck'
 import { createRoad } from './road'
 import { createPlume } from './plume'
 import { createOutline } from './outline'
+import { createStudio } from './studio'
 import { poseAt } from './camera'
-import { severityColorAt, ramp } from '../storyMath'
+import { journeyLook, MADE, severityColorAt, ramp } from '../storyMath'
 
 const FOV = 32
 const SPEED = 7.5
 const MAX_PIXELS = 3.5e6
+const PHOTO_TRAVEL = 24 // where on the road the still photo is taken
 
 export async function createScene(host, { onLost }) {
   const small = window.innerWidth < 900
@@ -26,7 +28,8 @@ export async function createScene(host, { onLost }) {
   const road = createRoad({ small, beam })
   const plume = createPlume(small ? { puffs: 170, motes: 500, beam } : { puffs: 320, motes: 1100, beam })
   truck.mirror.traverse((o) => { o.renderOrder = -2 })
-  scene.add(truck.mirror, road.group, truck.group, plume.group)
+  const studio = createStudio(new Vector3(...MADE))
+  scene.add(truck.mirror, road.group, truck.group, plume.group, studio.lines)
   road.uniforms.uTint.value = plume.uniforms.uTint.value
 
   let width = 1
@@ -72,7 +75,7 @@ export async function createScene(host, { onLost }) {
   const marks = { box: null, outline: null, plate: null }
   const outline = createOutline()
   let traced = 0
-  const measureMarks = (time, needOutline) => {
+  const measureMarks = (time, needOutline, ease = 1 - Math.exp(-Math.min(0.05, Math.abs(time - traced)) * 2.2), reach = 1) => {
     let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity
     for (const c of corners) {
       const p = project(c.x, c.y, c.z)
@@ -82,12 +85,12 @@ export async function createScene(host, { onLost }) {
     if (needOutline) {
       const focal = height / (2 * Math.tan((FOV * Math.PI) / 360))
       const density = plume.uniforms.uDensity.value
-      const spread = focal * (0.96 + 0.2 * density) // thick smoke is visible further out
+      const spread = focal * reach * (0.96 + 0.2 * density) // thick smoke is visible further out
       const circles = plume.readPuffs().map((c) => {
         const p = project(c.x, c.y, c.z)
         return { x: p.x, y: p.y, r: (c.r * spread) / Math.max(p.depth, 0.5), a: p.depth > 0.5 ? c.a : 0 }
       })
-      marks.outline = outline.trace(circles, 1 - Math.exp(-Math.min(0.05, Math.abs(time - traced)) * 2.2), 0.3 / (0.75 + 0.75 * density))
+      marks.outline = outline.trace(circles, ease, 0.3 / reach ** 4 / (0.75 + 0.75 * density))
       traced = time
     } else {
       marks.outline = null
@@ -103,9 +106,56 @@ export async function createScene(host, { onLost }) {
 
   const tint = plume.uniforms.uTint.value
 
+  const setPhoto = (photo) => {
+    studio.lines.visible = studio.uniforms.uOn.value > 0.002
+    for (const o of [truck.group, truck.mirror, road.group]) o.visible = photo > 0.004
+  }
+
+  // The same scene as one still photo, in the steps that show how a synthetic
+  // picture is made. The pose and the light belong to the photo, so there is no
+  // sway and nothing follows the pointer.
+  const renderMaking = ({ j, time, light }) => {
+    const look = journeyLook(j)
+    poseAt(j, { wide: true, aspect: width / height, making: true }, pose)
+    const c = Math.cos(pose.el)
+    camera.position.set(pose.x + pose.dist * Math.sin(pose.az) * c, pose.y + pose.dist * Math.sin(pose.el), pose.z + pose.dist * Math.cos(pose.az) * c)
+    camera.lookAt(pose.x, pose.y, pose.z)
+    camera.setViewOffset(width, height, -pose.shiftX * width, pose.shiftY * height, width, height)
+    camera.updateMatrixWorld()
+
+    const photo = light * look.photo
+    truck.update(PHOTO_TRAVEL, photo)
+    truck.shared.uScanOn.value = 0
+    beam.value.set(-3, 0.4)
+    road.beam.position.x = beam.value.x
+    road.beam.position.z = beam.value.y
+    road.uniforms.uTravel.value = PHOTO_TRAVEL
+    road.uniforms.uTime.value = 0
+    road.uniforms.uLight.value = photo
+    road.uniforms.uTintOn.value = 0
+    studio.uniforms.uOn.value = light * look.studio
+    setPhoto(photo)
+
+    tint.set(...MADE)
+    const u = plume.uniforms
+    u.uTime.value = time
+    u.uLight.value = light * look.smoke
+    u.uMark.value = look.label * 0.35
+    u.uDark.value = 0
+    u.uRaw.value = 1 - look.lit
+    u.uGrown.value = look.grown
+    u.uDensity.value = 0.85
+    renderer.render(scene, camera)
+    return measureMarks(time, look.label > 0, 1, 1.4)
+  }
+
   // q: story position; view: camera position on the same scale (it stays put
   // for reduced motion); time in seconds; light 0..1; pointer {x, y}
   const render = ({ q, view, time, light, pointer }) => {
+    studio.uniforms.uOn.value = 0
+    setPhoto(1)
+    plume.uniforms.uRaw.value = 0
+    plume.uniforms.uGrown.value = 2
     const wide = width >= 900
     poseAt(view, { wide, aspect: width / height }, pose)
     const sway = Math.sin(time * 0.31) * 0.012
@@ -163,6 +213,7 @@ export async function createScene(host, { onLost }) {
 
   return {
     render,
+    renderMaking,
     resize,
     setQuality(next) {
       quality = next

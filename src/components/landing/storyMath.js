@@ -12,6 +12,9 @@ const LOW = [0.29, 0.87, 0.5]
 const MODERATE = [0.984, 0.749, 0.141]
 const HIGH = [0.973, 0.443, 0.443]
 
+// Computer-made smoke, here and as --made in landing.css.
+export const MADE = [0.541, 0.722, 1]
+
 /** Writes the severity colour at story position `q` into a Vector3-like target. */
 export function severityColorAt(q, out) {
   const a = ramp(q, 3.13, 3.17)
@@ -55,6 +58,25 @@ export function storyPosition(steps, scroll, viewport) {
   if (i === steps.length - 1) return i + 0.5
   const gap = steps[i + 1].top - (top + pin)
   return i + 0.5 + 0.5 * clamp01((into - pin) / gap)
+}
+
+/**
+ * What the 3D scene shows while a synthetic picture is made. `j` is a story
+ * position over the four steps: photo, smoke on its own, both together, label.
+ */
+export function journeyLook(j) {
+  return {
+    photo: Math.max(1 - ramp(j, 0.5, 0.76), ramp(j, 1.66, 2)),
+    studio: ramp(j, 0.62, 0.9) * (1 - ramp(j, 1.56, 1.84)),
+    smoke: ramp(j, 0.66, 0.72),
+    // How far along its path the smoke has got. It stays short enough to fit
+    // the picture with its whole outline.
+    grown: 0.84 * clamp01((j - 0.68) / 0.62),
+    lit: ramp(j, 1.7, 2.05),
+    label: ramp(j, 2.72, 3.04),
+    // Time runs while the smoke is simulated and stands still in the photo.
+    flow: 1 - ramp(j, 1.6, 2),
+  }
 }
 
 /** Opacity of step i's text: it leaves before the next one arrives. */

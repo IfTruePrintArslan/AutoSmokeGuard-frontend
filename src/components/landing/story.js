@@ -3,7 +3,7 @@
 // from here. React only renders the markup; nothing in this file sets state.
 import Lenis from 'lenis'
 import { closedPath, topAt } from './scene/outline'
-import { clamp01, copyOpacity, isMeasured, ramp, severityAt, severityColorAt, storyPosition } from './storyMath'
+import { clamp01, copyOpacity, isMeasured, journeyLook, MADE, ramp, severityAt, severityColorAt, storyPosition } from './storyMath'
 
 const STILL_TIME = 14
 const px = (n) => n.toFixed(1)
@@ -28,6 +28,8 @@ export function startStory(root, { reduced }) {
   const copies = sections.map((el) => el.querySelector('[data-copy]'))
   const rises = [...root.querySelectorAll('[data-rise]')]
   const drifts = [...root.querySelectorAll('[data-drift]')]
+  const makingSteps = [...root.querySelectorAll('[data-journey-step]')]
+  const makingCopies = makingSteps.map((el) => el.querySelector('[data-copy]'))
   const progress = root.querySelector('[data-progress]')
   const ladder = root.querySelector('[data-ladder]')
 
@@ -37,6 +39,9 @@ export function startStory(root, { reduced }) {
   let frame = 0
   let steps = []
   let riseBoxes = []
+  let making = { steps: [], top: 0, bottom: 0, measured: false }
+  let easedMaking = null
+  let makingTime = 6
   let viewport = window.innerHeight
   let maxScroll = 1
   let measured = false
@@ -59,14 +64,15 @@ export function startStory(root, { reduced }) {
   const measure = () => {
     const y = window.scrollY
     viewport = window.innerHeight
-    steps = sections.map((el) => {
+    const box = (el) => {
       const r = el.getBoundingClientRect()
       return { top: r.top + y, height: r.height }
-    })
-    riseBoxes = rises.map((el) => {
-      const r = el.getBoundingClientRect()
-      return { top: r.top + y, height: r.height }
-    })
+    }
+    steps = sections.map(box)
+    riseBoxes = rises.map(box)
+    const parts = makingSteps.map(box)
+    const end = parts[parts.length - 1]
+    making = { steps: parts, top: parts[0].top, bottom: end.top + end.height, measured: isMeasured(parts, viewport) }
     smokeTagWidth = marks.smokeTag.offsetWidth || smokeTagWidth
     measured = isMeasured(steps, viewport)
     maxScroll = Math.max(1, document.documentElement.scrollHeight - viewport)
@@ -149,6 +155,60 @@ export function startStory(root, { reduced }) {
     }
   }
 
+  const moveCopy = (el, i, q) => {
+    const o = copyOpacity(i, q)
+    show(el, o)
+    // Leaving text drifts up at a quarter of the scroll speed, so it has
+    // faded out before it could slide under the header.
+    const y = q < i ? (1 - o) * 46 : Math.max(0, Math.min(q, i + 0.64) - i - 0.5) * 2 * viewport * 0.75
+    el.style.transform = `translate3d(0, ${px(y)}px, 0)`
+  }
+
+  // The steps that make a synthetic picture borrow the 3D scene: the stage is
+  // cut to a frame that scrolls in with them, holds still and scrolls away.
+  // True while that frame is on screen. The plain version of these steps
+  // (phone, reduced motion, no WebGL) has its own drawings and needs none of it.
+  const updateMaking = (scroll, dt) => {
+    const held = !reduced && making.measured && window.innerWidth >= 900 && stage.dataset.stage !== 'static'
+    const on = held && scroll + viewport > making.top && scroll < making.bottom
+    if (stage.dataset.frame !== String(on)) {
+      stage.dataset.frame = String(on)
+      for (const key of ['box', 'boxTag', 'contour', 'link', 'stem', 'smokeTag', 'plate', 'plateTag', 'labelTag']) show(marks[key], 0)
+      if (!on) {
+        stage.style.transform = ''
+        easedMaking = null
+      }
+    }
+    if (!held) {
+      makingCopies.forEach((el) => el.removeAttribute('style'))
+      return false
+    }
+    const j = scroll < making.top ? 0 : storyPosition(making.steps, Math.max(scroll, 1), viewport)
+    makingCopies.forEach((el, i) => moveCopy(el, i, j))
+    if (!on) return false
+
+    const offset = Math.max(0, making.top - scroll) + Math.min(0, making.bottom - viewport - scroll)
+    stage.style.transform = `translate3d(0, ${px(offset)}px, 0)`
+    show(stage, 1)
+    if (!scene) return true
+    if (easedMaking === null) easedMaking = j
+    easedMaking += (j - easedMaking) * (1 - Math.exp(-dt * 7.5))
+    if (Math.abs(j - easedMaking) < 0.0002) easedMaking = j
+    const look = journeyLook(easedMaking)
+    makingTime += dt * look.flow
+    light = Math.min(1, light + dt / 1.5)
+    const { outline } = scene.renderMaking({ j: easedMaking, time: makingTime, light: 1 - (1 - light) ** 3 })
+    show(marks.contour, outline ? look.label : 0)
+    show(marks.labelTag, outline ? ramp(easedMaking, 2.9, 3.08) : 0)
+    if (outline) {
+      stage.style.setProperty('--sev', `rgb(${MADE.map((c) => Math.round(c * 255)).join(' ')})`)
+      marks.contour.setAttribute('d', closedPath(outline))
+      const peak = outline.reduce((best, p) => (p[1] < best[1] ? p : best))
+      place(marks.labelTag, peak[0] - 34, peak[1] - 36)
+    }
+    return true
+  }
+
   const update = (now) => {
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016)
     last = now
@@ -180,13 +240,7 @@ export function startStory(root, { reduced }) {
       rises.forEach((el) => el.style.removeProperty('--p'))
     } else if (!reduced) {
       copies.forEach((el, i) => {
-        if (!el) return
-        const o = copyOpacity(i, q)
-        show(el, o)
-        // Leaving text drifts up at a quarter of the scroll speed, so it has
-        // faded out before it could slide under the header.
-        const y = q < i ? (1 - o) * 46 : Math.max(0, Math.min(q, i + 0.64) - i - 0.5) * 2 * viewport * 0.75
-        el.style.transform = `translate3d(0, ${px(y)}px, 0)`
+        if (el) moveCopy(el, i, q)
       })
       rises.forEach((el, i) => {
         const { top, height } = riseBoxes[i]
@@ -200,6 +254,11 @@ export function startStory(root, { reduced }) {
           el.style.transform = `translate3d(${((p - 0.5) * Number(el.dataset.drift) * (window.innerWidth < 900 ? 0.35 : 1)).toFixed(3)}vw, 0, 0)`
         })
       }
+    }
+
+    if (updateMaking(scroll, dt)) {
+      stage.dataset.open = 'false'
+      return Boolean(scene)
     }
 
     const fifth = measured && steps[5]
@@ -352,7 +411,8 @@ export function startStory(root, { reduced }) {
     lenis?.destroy()
     scene?.dispose()
     scene = null
-    for (const el of [...copies, ...drifts, stage]) el?.removeAttribute('style')
+    for (const el of [...copies, ...makingCopies, ...drifts, stage]) el?.removeAttribute('style')
     stage.dataset.stage = 'loading'
+    delete stage.dataset.frame
   }
 }

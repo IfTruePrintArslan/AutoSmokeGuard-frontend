@@ -43,6 +43,13 @@ so neither `/login` nor the app ever loads it. Without WebGL (or after a lost
 context) a flat drawing takes its place; with `prefers-reduced-motion` the
 camera stays still and Lenis is not started. All its CSS is prefixed `.lp`.
 
+The training-data part takes every number from
+`components/landing/trainingNumbers.js`; change them only there. The four steps
+below it, which show how a synthetic picture is made, reuse the 3D scene inside
+a frame on wide screens and fall back to flat drawings on phones, with reduced
+motion and without WebGL. They are illustrations: no training picture is, or
+may be, part of this repository.
+
 ## Redux slice map
 
 `src/app/store.js` combines seven slices (`@reduxjs/toolkit`,
