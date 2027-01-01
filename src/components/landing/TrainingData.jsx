@@ -37,21 +37,21 @@ export default function TrainingData() {
           <figcaption>
             <ul className="lp-key">
               <li className="is-made">
-                <b>{count(PICTURES.made)} with synthetic smoke</b>
+                <b>{count(PICTURES.made)} with computer-made smoke</b>
                 <span>Made on a computer, put on a real photo</span>
               </li>
               <li className="is-smoke">
                 <b>{count(TOTALS.realSmoke)} with real exhaust smoke</b>
-                <span>{count(PICTURES.realPhotos)} photos and {count(PICTURES.realStills)} stills from videos</span>
+                <span>{count(PICTURES.realPhotos)} photos and {count(PICTURES.realStills)} pictures taken from videos</span>
               </li>
               <li className="is-clean">
                 <b>{count(PICTURES.clean)} without smoke</b>
-                <span>Everyday traffic, and look-alikes such as fog, dust and rain</span>
+                <span>Everyday traffic, and things that look like smoke, such as fog, dust and rain</span>
               </li>
             </ul>
             <p>
               Each square is one picture. Of the {count(TOTALS.smoky)} with smoke, {TOTALS.smokyRealShare}% are real
-              and {TOTALS.smokyMadeShare}% are synthetic.
+              and {TOTALS.smokyMadeShare}% are computer-made.
             </p>
           </figcaption>
         </figure>
@@ -60,8 +60,8 @@ export default function TrainingData() {
           <div>
             <h3>{count(TOTALS.videos)} videos, all of them real</h3>
             <p>
-              They taught it how smoke moves. Synthetic smoke was only ever put on pictures, never on a video. The{' '}
-              {count(TOTALS.testClips)} clips we tested it on were kept apart and have none either.
+              They taught it how smoke moves. Computer-made smoke was only ever put on pictures, never on a video. The{' '}
+              {count(TOTALS.testClips)} videos we tested it on were never used to teach it, and have none either.
             </p>
           </div>
           <figure>

@@ -36,11 +36,11 @@ export default function Accuracy() {
         <strong>
           {SMOKY_FOUND} of {SMOKY_TOTAL}
         </strong>{' '}
-        smoky videos, and correctly cleared{' '}
+        smoky videos ({SMOKY_PERCENT}%), and correctly cleared{' '}
         <strong>
           {CLEAN_CLEARED} of {CLEAN_TOTAL}
         </strong>{' '}
-        clean ones. That is {SMOKY_PERCENT}% and {CLEAN_PERCENT}%.
+        clean ones ({CLEAN_PERCENT}%).
       </p>
       <div className="lp-proof">
         <figure>

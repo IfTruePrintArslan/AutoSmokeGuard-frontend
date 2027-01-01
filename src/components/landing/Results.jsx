@@ -59,8 +59,7 @@ export default function Results() {
         <div className="lp-result-text">
           <h2>A report you can hand over.</h2>
           <p>
-            Download the result as a PDF: the marked picture, the severity, the details of the file and
-            the plate if it could be read.
+            Download the result as a PDF: the marked picture, the severity, the details of the file and the number plate.
           </p>
         </div>
       </div>
@@ -68,7 +67,7 @@ export default function Results() {
       <div className="lp-result lp-result-history">
         <div className="lp-result-text">
           <h2>Nothing you checked gets lost.</h2>
-          <p>Every analysis stays in your history. Filter it by severity, vehicle type, date or number plate.</p>
+          <p>Every analysis stays in your history. Find any of them by smoke level, vehicle type, date or number plate.</p>
         </div>
         <figure data-rise className="lp-rise lp-rise-history">
           <div className="lp-panel lp-screen" aria-hidden="true">
@@ -109,7 +108,7 @@ export default function Results() {
         </figure>
         <div className="lp-result-text">
           <h2>Step back and see the pattern.</h2>
-          <p>The dashboard adds your analyses up over time and shows how severity is spread.</p>
+          <p>The dashboard shows your results over time, and how many were low, moderate or high.</p>
         </div>
       </div>
     </section>
