@@ -5,10 +5,10 @@ import TruckArt from './TruckArt'
 // Sample data only, and labelled as such next to every panel.
 const ROWS = [
   { file: 'ring-road-evening.mp4', vehicle: 'Truck', plate: 'ASG 271', severity: 'high' },
-  { file: 'junction-north.mp4', vehicle: 'Bus', plate: 'Not read', severity: 'moderate' },
+  { file: 'junction-north.mp4', vehicle: 'Bus', plate: 'ASG 118', severity: 'moderate' },
   { file: 'school-gate.jpg', vehicle: 'Car', plate: 'ASG 604', severity: 'low' },
   { file: 'flyover-rain.mp4', vehicle: 'Car', plate: 'Not read', severity: 'none' },
-  { file: 'market-street.mp4', vehicle: 'Motorcycle', plate: 'Not read', severity: 'low' },
+  { file: 'market-street.mp4', vehicle: 'Motorcycle', plate: 'ASG 936', severity: 'low' },
 ]
 const SPLIT = [
   { key: 'low', label: 'Low', share: 50 },

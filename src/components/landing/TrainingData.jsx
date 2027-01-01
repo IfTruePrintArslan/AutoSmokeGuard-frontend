@@ -61,7 +61,7 @@ export default function TrainingData() {
             <h3>{count(TOTALS.videos)} videos, all of them real</h3>
             <p>
               They taught it how smoke moves. Computer-made smoke was only ever put on pictures, never on a video. The{' '}
-              {count(TOTALS.testClips)} videos we tested it on were never used to teach it, and have none either.
+              {count(TOTALS.testClips)} videos we tested it on were never used to teach it, and they are all real too.
             </p>
           </div>
           <figure>
