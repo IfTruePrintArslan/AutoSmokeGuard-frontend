@@ -190,7 +190,10 @@ export function startStory(root, { reduced }) {
         if (!el) return
         const o = copyOpacity(i, q)
         show(el, o)
-        el.style.transform = q < i ? `translate3d(0, ${px((1 - o) * 46)}px, 0)` : `translate3d(0, ${px((o - 1) * 46)}px, 0)`
+        // Leaving text drifts up at a quarter of the scroll speed, so it has
+        // faded out before it could slide under the header.
+        const y = q < i ? (1 - o) * 46 : Math.max(0, Math.min(q, i + 0.64) - i - 0.5) * 2 * viewport * 0.75
+        el.style.transform = `translate3d(0, ${px(y)}px, 0)`
       })
       rises.forEach((el, i) => {
         const { top, height } = riseBoxes[i]
@@ -212,6 +215,8 @@ export function startStory(root, { reduced }) {
     const back = final ? ramp(scroll, final.top - viewport * 0.8, final.top - viewport * 0.15) : 0
     const visible = Math.max((1 - out) * (1 - 0.3 * ramp(q, 4.7, 5)), back)
     show(stage, visible)
+    const open = String(visible > 0.5)
+    if (stage.dataset.open !== open) stage.dataset.open = open
 
     if (!scene || visible < 0.004) return false
     if (reduced) light = 1
@@ -287,6 +292,12 @@ export function startStory(root, { reduced }) {
     goTo(target)
   }
 
+  // Keys scroll natively. End a glide that is still running, or it would undo
+  // what the key just did.
+  const onKey = (e) => {
+    if (lenis?.isScrolling === 'smooth' && /^(Home|End|Page|Arrow| $)/.test(e.key)) lenis.scrollTo(window.scrollY, { immediate: true, force: true })
+  }
+
   const toStatic = () => {
     stage.dataset.stage = 'static'
     scene?.dispose()
@@ -317,6 +328,7 @@ export function startStory(root, { reduced }) {
       lenis = null // the browser's own scrolling does the job
     }
     window.addEventListener('pointermove', onPointer, { passive: true })
+    window.addEventListener('keydown', onKey, { capture: true })
   }
   window.addEventListener('resize', onResize)
   window.addEventListener('scroll', once, { passive: true })
@@ -339,6 +351,7 @@ export function startStory(root, { reduced }) {
     window.removeEventListener('resize', onResize)
     window.removeEventListener('scroll', once)
     window.removeEventListener('pointermove', onPointer)
+    window.removeEventListener('keydown', onKey, { capture: true })
     document.removeEventListener('visibilitychange', onVisible)
     root.removeEventListener('click', onClick)
     lenis?.destroy()

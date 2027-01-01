@@ -49,7 +49,7 @@ export function storyPosition(steps, scroll, viewport) {
 /** Opacity of step i's text: it leaves before the next one arrives. */
 export function copyOpacity(i, q) {
   if (q < i) return ramp(q, i - 0.24, i - 0.02)
-  return 1 - ramp(q, i + 0.5, i + 0.72)
+  return 1 - ramp(q, i + 0.5, i + 0.64)
 }
 
 /** Convex hull of points, counter-clockwise. */

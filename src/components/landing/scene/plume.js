@@ -134,6 +134,7 @@ const puffVertex = /* glsl */ `
     vec4 mv = viewMatrix * vec4(vP, 1.0);
     vLife = life;
     vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 1.5) * mix(1.0, 0.95, life) * uDensity;
+    vA = min(vA, 0.96);
     vA *= smoothstep(0.7, 2.4, -(viewMatrix * vec4(c, 1.0)).z);
     gl_Position = projectionMatrix * mv;
   }`
@@ -182,10 +183,10 @@ const moteVertex = /* glsl */ `
     c += swirl(c * 0.9 + vec3(uTime * 0.55, 0.0, 0.0), uTime) * 0.2 * r;
     vec4 mv = viewMatrix * vec4(c, 1.0);
     vBeam = beamAt(c);
-    vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 0.9) * (0.03 + 0.09 * vBeam + 0.5 * uMark) * uLight * min(uDensity + 0.2, 1.0);
+    vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 0.9) * (0.03 + 0.09 * vBeam + 0.36 * uMark) * uLight * min(uDensity + 0.2, 1.0);
     vA *= smoothstep(0.02, 0.2, c.y) * smoothstep(0.7, 2.0, -mv.z);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = clamp(uScale * (0.012 + 0.014 * aSeed.w) / -mv.z, 1.0, 7.0);
+    gl_PointSize = clamp(uScale * (0.012 + 0.014 * aSeed.w) / -mv.z, 1.0, 4.5);
   }`
 
 const moteFragment = /* glsl */ `

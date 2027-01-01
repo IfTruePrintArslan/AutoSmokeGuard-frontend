@@ -195,7 +195,7 @@ function build() {
   const roll = (x1, y1, x2, y2, z1, z2, r) => {
     const a = new Vector3(x1, y1, z1)
     const b = new Vector3(x2, y2, z2)
-    const g = new CylinderGeometry(r, r, a.distanceTo(b), 10)
+    const g = new CylinderGeometry(r, r, a.distanceTo(b), 20)
     const m = new Matrix4().lookAt(a, b, new Vector3(0, 1, 0.01))
     g.rotateX(Math.PI / 2)
     g.applyMatrix4(m)
@@ -222,7 +222,7 @@ function onlyPosition(geometry) {
 function buildWheel() {
   const parts = []
   const part = (g, tone, crease = 0.7) => parts.push(tag(toCreasedNormals(flat(g), crease), tone))
-  const tyre = new TorusGeometry(WHEEL_R - 0.1, 0.1, 12, 40)
+  const tyre = new TorusGeometry(WHEEL_R - 0.1, 0.1, 14, 64)
   tyre.scale(1, 1, 1.35)
   part(tyre, 0.14)
   const wall = new CylinderGeometry(WHEEL_R - 0.11, WHEEL_R - 0.11, 0.2, 32)
@@ -313,7 +313,7 @@ const solidFragment = /* glsl */ `
     float shine = mix(0.05 + 0.34 * tone, 0.15, glass);
     col += around(r) * (shine + (1.0 - shine) * fres * (0.25 + 0.6 * max(tone, glass)));
     // Contact darkness low on the body.
-    col *= mix(0.35, 1.0, smoothstep(0.12, 0.8, p.y));
+    col *= mix(0.45, 1.0, smoothstep(0.1, 0.62, p.y));
     if (vTone.y > 2.5) col = mix(col, vec3(1.0, 0.97, 0.9), 0.92);
     else if (vTone.y > 1.5) col = vec3(0.34, 0.045, 0.035) * (0.55 + 0.75 * exp(-pow((p.y - 1.02) * 7.0, 2.0))) + around(r) * 0.12;
     col *= uLight;
@@ -375,9 +375,8 @@ const glowVertex = /* glsl */ `
     vUv = uv;
     vec4 mv = viewMatrix * vec4(uAt, 1.0);
     vec3 v = normalize(cameraPosition - uAt);
-    vA = smoothstep(-0.25, 0.7, dot(v, uFace));
+    vA = smoothstep(0.04, 0.75, dot(v, uFace));
     mv.xy += position.xy * uSize;
-    mv.z += 0.12;
     gl_Position = projectionMatrix * mv;
   }`
 
@@ -491,7 +490,7 @@ export function createTruck({ pointCount, beam }) {
   const glowGeometry = new PlaneGeometry(1, 1)
   const glow = (at, face, size, color) => {
     const material = new ShaderMaterial({
-      vertexShader: glowVertex, fragmentShader: glowFragment, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      vertexShader: glowVertex, fragmentShader: glowFragment, transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending,
       uniforms: {
         uLight: shared.uLight, uAt: { value: new Vector3(...at) }, uFace: { value: new Vector3(...face) },
         uSize: { value: size }, uColor: { value: new Vector3(...color) },
@@ -499,12 +498,12 @@ export function createTruck({ pointCount, beam }) {
     })
     const m = new Mesh(glowGeometry, material)
     m.frustumCulled = false
-    m.renderOrder = 6
+    m.renderOrder = 2 // over the body, behind the smoke
     group.add(m)
   }
   for (const s of [-1, 1]) {
     glow([2.76, 0.98, s * 0.7], [1, 0, s * 0.15], 1.9, [1.0, 0.94, 0.84])
-    glow([-2.8, 1.02, s * 0.83], [-1, 0, s * 0.1], 0.8, [0.42, 0.07, 0.05])
+    glow([-2.77, 1.02, s * 0.8], [-1, 0, s * 0.1], 0.8, [0.42, 0.07, 0.05])
   }
 
   return {

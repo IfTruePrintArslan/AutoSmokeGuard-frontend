@@ -9,6 +9,7 @@ import { severityColorAt, ramp } from '../storyMath'
 
 const FOV = 32
 const SPEED = 7.5
+const MAX_PIXELS = 3.5e6
 
 export async function createScene(host, { onLost }) {
   const small = window.innerWidth < 900
@@ -35,7 +36,9 @@ export async function createScene(host, { onLost }) {
   const resize = () => {
     width = Math.max(1, host.clientWidth)
     height = Math.max(1, host.clientHeight)
-    const ratio = Math.max(0.75, Math.min(window.devicePixelRatio || 1, 1.5) * quality)
+    // Large windows get a slightly lower ratio, so the pixel count stays bounded.
+    const cap = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PIXELS / (width * height)))
+    const ratio = Math.max(0.6, cap * quality)
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
     camera.aspect = width / height
@@ -133,8 +136,8 @@ export async function createScene(host, { onLost }) {
     u.uLight.value = light
     u.uMark.value = marked
     u.uDark.value = ramp(q, 3.15, 3.45) * (1 - ramp(q, 3.7, 4))
-    u.uDensity.value = 0.72 - 0.3 * ramp(q, 1.5, 2) + 0.2 * ramp(q, 3.0, 3.2) + 0.38 * ramp(q, 3.25, 3.46)
-      - 0.62 * ramp(q, 3.6, 3.95) + 0.34 * ramp(q, 4.55, 5)
+    u.uDensity.value = 0.72 - 0.3 * ramp(q, 1.5, 2) + 0.2 * ramp(q, 3.0, 3.2) + 1.0 * ramp(q, 3.25, 3.46)
+      - 1.24 * ramp(q, 3.6, 3.95) + 0.34 * ramp(q, 4.55, 5)
 
     renderer.render(scene, camera)
     return measureMarks(time)
@@ -173,7 +176,7 @@ export async function createScene(host, { onLost }) {
       })
       plume.dispose()
       renderer.dispose()
-      renderer.forceContextLoss()
+      if (!renderer.getContext().isContextLost()) renderer.forceContextLoss()
       canvas.remove()
     },
   }

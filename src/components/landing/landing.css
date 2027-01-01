@@ -66,8 +66,21 @@ html.lenis body {
   align-items: center;
   gap: 32px;
   padding: 18px var(--gutter) 30px;
-  background: linear-gradient(rgba(10, 10, 10, 0.92) 48%, rgba(10, 10, 10, 0));
   pointer-events: none;
+}
+
+/* Covers the page text that scrolls under the header; the scene needs less. */
+.lp-top::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(rgba(10, 10, 10, 0.94) 50%, rgba(10, 10, 10, 0));
+  transition: opacity 400ms;
+}
+
+.lp-stage[data-open='true'] ~ .lp-top::before {
+  opacity: 0.25;
 }
 
 .lp-top > * {
