@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyOpacity, ramp, severityAt, severityColorAt, storyPosition } from '../storyMath'
+import { copyOpacity, isMeasured, ramp, severityAt, severityColorAt, storyPosition } from '../storyMath'
 import { poseAt } from '../scene/camera'
 import { closedPath, createOutline, topAt } from '../scene/outline'
 
@@ -31,9 +31,22 @@ describe('storyPosition', () => {
     expect(previous).toBe(3.5)
   })
 
-  it('copes with a page that has not been laid out', () => {
-    expect(storyPosition([], 0, V)).toBe(0.5)
-    expect(Number.isFinite(storyPosition([{ top: 0, height: 0 }, { top: 0, height: 0 }], 0, 0))).toBe(true)
+  const flat = STEPS.map(() => ({ top: 0, height: 0 }))
+  it.each([
+    ['no sections', [], V],
+    ['sections without a size', flat, V],
+    ['sections without a position', STEPS.map((s) => ({ ...s, top: 0 })), V],
+    ['a window without a height', STEPS, 0],
+    ['values that are not numbers', STEPS.map((s) => ({ ...s, top: NaN })), V],
+  ])('stays at the hero with %s', (_, steps, viewport) => {
+    expect(isMeasured(steps, viewport)).toBe(false)
+    for (const scroll of [0, 500, 9000]) expect(storyPosition(steps, scroll, viewport)).toBe(0.5)
+  })
+
+  it('shows the hero in full at the top, whatever was measured', () => {
+    for (const steps of [STEPS, flat, STEPS.map((s) => ({ ...s, top: s.top - 4000 }))]) {
+      for (const scroll of [0, -80, NaN]) expect(copyOpacity(0, storyPosition(steps, scroll, V))).toBe(1)
+    }
   })
 })
 

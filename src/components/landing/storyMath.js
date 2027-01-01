@@ -29,12 +29,23 @@ export function severityAt(q) {
 }
 
 /**
+ * False until the page has a real layout: a hidden window, a page that is not
+ * laid out yet or a browser without layout reports zeros.
+ */
+export function isMeasured(steps, viewport) {
+  return steps.length > 0 && Number.isFinite(viewport) && viewport > 0 && steps.every(({ top, height }, i) => (
+    Number.isFinite(top) && Number.isFinite(height) && height > 0 && (i === 0 || top > steps[i - 1].top)
+  ))
+}
+
+/**
  * Story position for a scroll offset. `steps` are the sections in order with
  * their document top and height. While section i is pinned the position runs
  * from i to i + 0.5; on the way to the next one it runs on to i + 1.
+ * The top of the page is always the hero, and so is a page without a layout.
  */
 export function storyPosition(steps, scroll, viewport) {
-  if (!steps.length) return 0.5
+  if (!(scroll > 0) || !isMeasured(steps, viewport)) return 0.5
   let i = 0
   while (i < steps.length - 1 && scroll >= steps[i + 1].top) i += 1
   const { top, height } = steps[i]

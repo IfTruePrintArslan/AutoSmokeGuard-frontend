@@ -3,7 +3,7 @@
 // from here. React only renders the markup; nothing in this file sets state.
 import Lenis from 'lenis'
 import { closedPath, topAt } from './scene/outline'
-import { clamp01, copyOpacity, ramp, severityAt, severityColorAt, storyPosition } from './storyMath'
+import { clamp01, copyOpacity, isMeasured, ramp, severityAt, severityColorAt, storyPosition } from './storyMath'
 
 const STILL_TIME = 14
 const px = (n) => n.toFixed(1)
@@ -39,6 +39,7 @@ export function startStory(root, { reduced }) {
   let riseBoxes = []
   let viewport = window.innerHeight
   let maxScroll = 1
+  let measured = false
   let eased = null
   let light = 0
   let clock = reduced ? STILL_TIME : 4
@@ -67,6 +68,7 @@ export function startStory(root, { reduced }) {
       return { top: r.top + y, height: r.height }
     })
     smokeTagWidth = marks.smokeTag.offsetWidth || smokeTagWidth
+    measured = isMeasured(steps, viewport)
     maxScroll = Math.max(1, document.documentElement.scrollHeight - viewport)
   }
 
@@ -172,7 +174,11 @@ export function startStory(root, { reduced }) {
       smokeTagWidth = marks.smokeTag.offsetWidth || smokeTagWidth
     }
 
-    if (!reduced) {
+    if (!measured) {
+      // Without real positions nothing may be hidden or moved.
+      copies.forEach((el) => el?.removeAttribute('style'))
+      rises.forEach((el) => el.style.removeProperty('--p'))
+    } else if (!reduced) {
       copies.forEach((el, i) => {
         if (!el) return
         const o = copyOpacity(i, q)
@@ -196,8 +202,8 @@ export function startStory(root, { reduced }) {
       }
     }
 
-    const fifth = steps[5]
-    const final = steps[6]
+    const fifth = measured && steps[5]
+    const final = measured && steps[6]
     const out = fifth ? ramp(scroll, fifth.top + fifth.height - viewport * 0.95, fifth.top + fifth.height - viewport * 0.35) : 0
     const back = final ? ramp(scroll, final.top - viewport * 0.8, final.top - viewport * 0.15) : 0
     const visible = Math.max((1 - out) * (1 - 0.3 * ramp(q, 4.7, 5)), back)
@@ -259,6 +265,7 @@ export function startStory(root, { reduced }) {
     frame = 0
     last = 0
     if (document.hidden) return
+    measure() // a window that was hidden while loading had no size
     if (reduced) once()
     else frame = requestAnimationFrame(loop)
   }
@@ -324,6 +331,7 @@ export function startStory(root, { reduced }) {
   const observer = new ResizeObserver(onResize)
   observer.observe(root)
   const hash = window.location.hash.slice(1)
+  document.fonts?.ready?.then(() => { if (!destroyed) onResize() })
   const initial = hash && document.getElementById(hash)
   if (initial && root.contains(initial)) goTo(initial, true)
   onVisible()
