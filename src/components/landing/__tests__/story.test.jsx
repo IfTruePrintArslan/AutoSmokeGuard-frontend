@@ -107,7 +107,7 @@ describe('landing page text with a layout', () => {
     runFrames(3)
     expectHero()
     scrollTo(2.5 * SCREEN)
-    const visible = [...document.querySelectorAll('[data-copy]')].filter((el) => el.style.visibility !== 'hidden')
+    const visible = [...document.querySelectorAll('[data-step] [data-copy]')].filter((el) => el.style.visibility !== 'hidden')
     expect(visible).toHaveLength(1)
     expect(visible[0]).toHaveTextContent('First, find the vehicle.')
     scrollTo(0)

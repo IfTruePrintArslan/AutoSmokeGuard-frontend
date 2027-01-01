@@ -35,6 +35,19 @@ const TALL = [
   [6.5, -1.0, 0.12, 18.5, -1.6, 1.3, 0, 0, -0.2],
 ]
 
+// The making of a synthetic picture, seen in the frame on the right. `q` runs
+// from 0 to 3.5 here. The photo is taken from one spot, so every step that
+// shows it has the same pose; only the smoke on its own is walked around.
+const PHOTO = [-0.8, 0.14, 17.4, -2.95, 1.2, 0.25, 0.18, -0.03]
+const MAKING = [
+  [0, ...PHOTO],
+  [0.5, ...PHOTO],
+  [1.0, -0.5, 0.27, 16.6, -5.1, 1.45, 0.35, 0.18, -0.01],
+  [1.5, -0.3, 0.3, 16.2, -5.1, 1.45, 0.35, 0.18, -0.01],
+  [2.0, ...PHOTO],
+  [3.5, ...PHOTO],
+]
+
 // Cubic Hermite with averaged slopes, flattened where a value turns, so the
 // path is smooth through every key and never overshoots.
 function sample(rows, q, column) {
@@ -57,8 +70,9 @@ function sample(rows, q, column) {
     + (3 * t2 - 2 * t3) * rows[i + 1][column] + (t3 - t2) * h * slope(i + 1)
 }
 
-export function poseAt(q, { wide, aspect }, out = {}) {
-  const rows = wide ? WIDE : TALL
+export function poseAt(q, { wide, aspect, making = false }, out = {}) {
+  let rows = wide ? WIDE : TALL
+  if (making) rows = MAKING
   const value = (c) => sample(rows, q, c)
   out.az = value(1)
   out.el = value(2)

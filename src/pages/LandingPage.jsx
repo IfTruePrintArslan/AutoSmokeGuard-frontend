@@ -5,6 +5,7 @@ import AuthBrand from '../components/auth/AuthBrand'
 import Accuracy from '../components/landing/Accuracy'
 import Results from '../components/landing/Results'
 import Stage from '../components/landing/Stage'
+import TrainingData from '../components/landing/TrainingData'
 import { startStory } from '../components/landing/story'
 import useDocumentTitle from '../hooks/useDocumentTitle'
 import useMediaQuery from '../hooks/useMediaQuery'
@@ -60,6 +61,7 @@ export default function LandingPage() {
         <nav aria-label="On this page">
           <a href="#how">How it works</a>
           <a href="#result">What you get</a>
+          <a href="#data">Training data</a>
           <a href="#accuracy">Accuracy</a>
         </nav>
         <Link to={signedIn ? '/dashboard' : '/login'} className="lp-top-action">
@@ -116,6 +118,7 @@ export default function LandingPage() {
         </section>
 
         <Results />
+        <TrainingData />
         <Accuracy />
 
         <section data-step className="lp-final" aria-labelledby="lp-final-title">

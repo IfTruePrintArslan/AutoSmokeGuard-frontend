@@ -5,10 +5,38 @@ const PUFFS = [
   [232, 206, 22], [190, 180, 32], [146, 156, 40], [98, 132, 46], [46, 112, 48],
 ]
 
-export default function TruckArt({ id, marks = false, className = '' }) {
+const OUTLINE = 'M294 232C284 242 268 240 256 247 240 257 224 252 208 256 190 262 176 254 158 255 138 258 126 246 108 246 90 247 84 234 66 232 46 232 42 218 28 212 10 204 18 188 8 176-2 160 14 148 14 132 16 114 34 116 44 104 56 90 72 100 88 96 106 92 114 108 130 110 148 110 154 128 170 134 188 138 192 152 208 158 224 164 228 178 244 186 262 194 280 210 294 232Z'
+
+// The smoke on its own, as it looks in a 3D program: a floor grid, the box the
+// simulation runs in, and the puffs as wire spheres.
+function Workspace({ smoke }) {
+  return (
+    <g fill="none">
+      <g stroke="#4a4e55" strokeWidth="1.2">
+        {[238, 254, 276, 306].map((y) => <path key={y} d={`M-200 ${y}H1100`} />)}
+        {Array.from({ length: 17 }, (_, i) => <path key={i} d={`M${130 + i * 40} 226L${-510 + i * 120} 340`} />)}
+      </g>
+      <g className="lp-wire" strokeWidth="1.6">
+        {PUFFS.map(([x, y, r]) => (
+          <g key={`${x}-${y}`} transform={`translate(${x + 300} ${y})`}>
+            <circle r={r} fill={smoke} />
+            <circle r={r} />
+            <ellipse rx={r} ry={r * 0.34} opacity="0.6" />
+            <ellipse rx={r * 0.34} ry={r} opacity="0.6" />
+          </g>
+        ))}
+      </g>
+      <path className="lp-wire" strokeWidth="2" d="M236 54H622V290H236ZM300 30H676V250H300ZM236 54 300 30M622 54 676 30M622 290 676 250M236 290 300 250" />
+    </g>
+  )
+}
+
+// `stage` shows one step of how a synthetic picture is made; without it, this
+// is the truck with its smoke.
+export default function TruckArt({ id, marks = false, className = '', stage = 'all' }) {
   const u = (name) => `${id}-${name}`
   return (
-    <svg className={`lp-art ${className}`} viewBox="0 0 900 340" aria-hidden="true" focusable="false">
+    <svg className={`lp-art ${className}`} viewBox={stage === 'all' ? '0 0 900 340' : '-56 -74 950 424'} aria-hidden="true" focusable="false">
       <defs>
         <radialGradient id={u('puff')}>
           <stop offset="0" stopColor="#c9c6c0" stopOpacity="0.5" />
@@ -33,6 +61,7 @@ export default function TruckArt({ id, marks = false, className = '' }) {
           <stop offset="1" stopColor="#fff3df" stopOpacity="0" />
         </radialGradient>
       </defs>
+      {stage === 'smoke' ? <Workspace smoke={`url(#${u('puff')})`} /> : <>
       <path d="M272-60h36L500 268H90Z" fill={`url(#${u('beam')})`} />
       <ellipse cx="300" cy="272" rx="280" ry="30" fill={`url(#${u('pool')})`} />
       <path d="M0 272H900" stroke="#3a3b3e" strokeWidth="1.5" />
@@ -62,13 +91,15 @@ export default function TruckArt({ id, marks = false, className = '' }) {
       <rect x="302" y="134" width="8" height="42" rx="2" fill="#a8322b" />
       <rect x="842" y="146" width="12" height="12" rx="2" fill="#fff6e6" />
       <path d="M294 225h44" stroke="#8b9098" strokeWidth="7" />
-      {PUFFS.map(([x, y, r]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={r * 1.35} fill={`url(#${u('puff')})`} />)}
+      {stage !== 'photo' && PUFFS.map(([x, y, r]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={r * 1.35} fill={`url(#${u('puff')})`} />)}
+      </>}
+      {stage === 'label' && <path className="lp-label" d={OUTLINE} strokeWidth="3.5" />}
       {marks && (
         <g className="lp-art-marks" fill="none" strokeWidth="2.5">
           <rect className="m-box" x="290" y="54" width="582" height="226" rx="4" stroke="#ededed" />
           <path
             className="m-smoke"
-            d="M294 232C284 242 268 240 256 247 240 257 224 252 208 256 190 262 176 254 158 255 138 258 126 246 108 246 90 247 84 234 66 232 46 232 42 218 28 212 10 204 18 188 8 176-2 160 14 148 14 132 16 114 34 116 44 104 56 90 72 100 88 96 106 92 114 108 130 110 148 110 154 128 170 134 188 138 192 152 208 158 224 164 228 178 244 186 262 194 280 210 294 232Z"
+            d={OUTLINE}
             stroke="var(--sev, #f87171)"
             fill="var(--sev, #f87171)"
             fillOpacity="0.16"

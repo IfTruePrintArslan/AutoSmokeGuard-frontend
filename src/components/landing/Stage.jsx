@@ -23,7 +23,9 @@ function Stage() {
         Smoke <b data-m="smokeText">Low</b>
       </div>
       <div className="lp-tag" data-m="plateTag">ASG 271 <span>example plate</span></div>
+      <div className="lp-tag lp-tag-smoke" data-m="labelTag">Smoke</div>
       <div className="lp-shade" />
+      <div className="lp-frame"><span className="lp-drawn">Illustration</span></div>
     </div>
   )
 }
