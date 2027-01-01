@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import AuthBrand from '../components/auth/AuthBrand'
 import Accuracy from '../components/landing/Accuracy'
+import Models from '../components/landing/Models'
 import Results from '../components/landing/Results'
 import Stage from '../components/landing/Stage'
 import TrainingData from '../components/landing/TrainingData'
@@ -119,6 +120,7 @@ export default function LandingPage() {
 
         <Results />
         <TrainingData />
+        <Models />
         <Accuracy />
 
         <section data-step className="lp-final" aria-labelledby="lp-final-title">
