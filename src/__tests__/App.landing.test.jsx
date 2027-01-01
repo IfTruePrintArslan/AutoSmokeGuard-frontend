@@ -107,7 +107,7 @@ describe('landing page at /', () => {
     await screen.findByRole('heading', HEADLINE)
     const text = document.querySelector('#accuracy').textContent.replace(/\s+/g, ' ')
     expect(text).toContain(
-      'It found the smoke in 93 of 113 smoky videos, and correctly cleared 290 of 294 clean ones. That is 82% and 99%.',
+      'It found the smoke in 93 of 113 smoky videos (82%), and correctly cleared 290 of 294 clean ones (99%).',
     )
   })
 

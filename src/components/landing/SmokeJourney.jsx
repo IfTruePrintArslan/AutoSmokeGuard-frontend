@@ -10,7 +10,7 @@ const STAGES = [
   {
     key: 'smoke',
     title: 'Make the smoke.',
-    text: 'The smoke is simulated and rendered in Blender, a 3D program. What comes out is a transparent cloud on its own.',
+    text: 'We create the smoke in Blender, a 3D program. The result is a see-through cloud on its own.',
   },
   {
     key: 'blend',
@@ -34,7 +34,7 @@ export default function SmokeJourney() {
       <div className="lp-journey-head">
         <h2 id="lp-journey-title">How we made the smoke.</h2>
         <p>
-          This is how each of the {count(PICTURES.made)} synthetic pictures came to be. The scene here is an
+          This is how we made each of the {count(PICTURES.made)} pictures with computer-made smoke. The scene here is an
           illustration, not one of the training pictures.
         </p>
       </div>
