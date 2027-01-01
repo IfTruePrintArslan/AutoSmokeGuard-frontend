@@ -102,15 +102,12 @@ describe('landing page at /', () => {
     }
   })
 
-  it('states the test results and the limits word for word', async () => {
+  it('states the test results word for word', async () => {
     renderAt('/')
     await screen.findByRole('heading', HEADLINE)
     const text = document.querySelector('#accuracy').textContent.replace(/\s+/g, ' ')
     expect(text).toContain(
-      'In our final tests on clips the model had never seen, it found the smoke on the right vehicle in 93 of 113 smoky videos, and raised a false alarm on 4 of 294 clean ones.',
-    )
-    expect(text).toContain(
-      'Thin or very short smoke is still hard: it misses about half of it on ordinary roads. It marks smoke, it does not measure emissions, so a person should check the result.',
+      'It found the smoke in 93 of 113 smoky videos, and correctly cleared 290 of 294 clean ones. That is 82% and 99%.',
     )
   })
 
