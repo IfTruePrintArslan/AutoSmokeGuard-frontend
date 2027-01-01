@@ -1,27 +1,30 @@
 // The empty 3D workspace the smoke is made in: a floor grid and the box the
 // simulation runs in. Only shown while the smoke is on its own.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, LineSegments, ShaderMaterial } from 'three'
+import { AdditiveBlending, Mesh, ShaderMaterial } from 'three'
+import { LINE_FRAGMENT, LINE_VERTEX, lineGeometry } from './lines'
 
 const BOX = { min: [-7.9, 0, -1.4], max: [-2.5, 3.1, 2.1] }
 
 const vertex = /* glsl */ `
-  attribute float aLevel;
   varying float vA;
+  ${LINE_VERTEX}
   void main() {
-    float away = length(position.xz - vec2(-5.2, 0.35));
+    vec4 at = placeLine();
+    float aLevel = at.w;
+    float away = length(at.xz - vec2(-5.2, 0.35));
     vA = aLevel > 0.5 ? aLevel : aLevel * smoothstep(9.0, 2.0, away);
-    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
   }`
 
 const fragment = /* glsl */ `
   uniform float uOn; uniform vec3 uColor;
   varying float vA;
+  ${LINE_FRAGMENT}
   void main() {
     vec3 col = mix(vec3(0.8, 0.84, 0.9), uColor, step(0.5, vA));
-    gl_FragColor = vec4(col * vA * uOn, 1.0);
+    gl_FragColor = vec4(col * vA * uOn * lineCover(), 1.0);
   }`
 
-export function createStudio(color) {
+export function createStudio(color, shared) {
   const pos = []
   const level = []
   const line = (a, b, strength, parts = 1) => {
@@ -48,12 +51,9 @@ export function createStudio(color) {
       }
     }
   }
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))
-  geometry.setAttribute('aLevel', new BufferAttribute(new Float32Array(level), 1))
-  const uniforms = { uOn: { value: 0 }, uColor: { value: color } }
-  const lines = new LineSegments(geometry, new ShaderMaterial({
-    vertexShader: vertex, fragmentShader: fragment, uniforms, transparent: true, depthWrite: false, blending: AdditiveBlending,
+  const uniforms = { ...shared, uOn: { value: 0 }, uColor: { value: color } }
+  const lines = new Mesh(lineGeometry(pos, level), new ShaderMaterial({
+    vertexShader: vertex, fragmentShader: fragment, uniforms, transparent: true, depthWrite: false, blending: AdditiveBlending, side: 2,
   }))
   lines.frustumCulled = false
   lines.renderOrder = 1

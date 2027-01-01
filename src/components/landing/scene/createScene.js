@@ -6,13 +6,15 @@ import { createRoad } from './road'
 import { createPlume } from './plume'
 import { createOutline } from './outline'
 import { createStudio } from './studio'
+import { lineUniforms } from './lines'
 import { poseAt } from './camera'
+import { frameRatio, pageRatio } from '../sharpness'
 import { journeyLook, MADE, severityColorAt, ramp } from '../storyMath'
 
 const FOV = 32
 const SPEED = 7.5
-const MAX_PIXELS = 3.5e6
 const PHOTO_TRAVEL = 24 // where on the road the still photo is taken
+const PHOTO_LIGHT = 1.4 // it is small on the page, so it is lit a little brighter
 
 export async function createScene(host, { onLost }) {
   const small = window.innerWidth < 900
@@ -24,32 +26,53 @@ export async function createScene(host, { onLost }) {
   const camera = new PerspectiveCamera(FOV, 1, 0.1, 140)
 
   const beam = { value: new Vector2(-2.9, 0.4) } // one uniform, shared by every shader
-  const truck = createTruck({ pointCount: small ? 9000 : 22000, beam })
+  const lines = lineUniforms()
+  let stale = true // the next render sets the size first, or draws again
+  const truck = createTruck({ pointCount: small ? 9000 : 22000, beam, lines, onChange: () => { stale = true } })
   const road = createRoad({ small, beam })
   const plume = createPlume(small ? { puffs: 170, motes: 500, beam } : { puffs: 320, motes: 1100, beam })
   truck.mirror.traverse((o) => { o.renderOrder = -2 })
-  const studio = createStudio(new Vector3(...MADE))
+  const studio = createStudio(new Vector3(...MADE), lines)
   scene.add(truck.mirror, road.group, truck.group, plume.group, studio.lines)
   road.uniforms.uTint.value = plume.uniforms.uTint.value
 
   let width = 1
   let height = 1
   let quality = 1
+  let screenRatio = 0
+  let frame = null // the picture frame's box, while only that part is drawn
   let disposed = false
 
-  const resize = () => {
+  // A new size empties the canvas, so it is only set right before a render:
+  // otherwise the picture would blink.
+  const fit = () => {
+    const dpr = window.devicePixelRatio || 1
+    if (!stale && dpr === screenRatio) return false
+    stale = false
+    screenRatio = dpr
     width = Math.max(1, host.clientWidth)
     height = Math.max(1, host.clientHeight)
-    // Large windows get a slightly lower ratio, so the pixel count stays bounded.
-    const cap = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(MAX_PIXELS / (width * height)))
-    const ratio = Math.max(0.6, cap * quality)
+    const area = frame ?? { x: 0, y: 0, width, height }
+    const ratio = frame ? frameRatio({ dpr, ...frame }) : pageRatio({ dpr, width, height, small, quality })
     renderer.setPixelRatio(ratio)
-    renderer.setSize(width, height, false)
+    renderer.setSize(area.width, area.height, false)
+    canvas.style.cssText = frame ? `transform:translate(${area.x}px, ${area.y}px);width:${area.width}px;height:${area.height}px` : ''
+    lines.uArea.value.set(area.width, area.height)
+    lines.uRatio.value = ratio
+    lines.uWidth.value = frame ? 0.9 : 0.75
     camera.aspect = width / height
     const scale = (height * ratio) / (2 * Math.tan((FOV * Math.PI) / 360))
     truck.shared.uScale.value = scale
     road.uniforms.uScale.value = scale
     plume.uniforms.uScale.value = scale
+    return true
+  }
+
+  // Shifts the picture sideways or up; in the frame, only that part is drawn.
+  const aim = () => {
+    const { x, y, width: w, height: h } = frame ?? { x: 0, y: 0, width, height }
+    camera.setViewOffset(width, height, x - pose.shiftX * width, y + pose.shiftY * height, w, h)
+    camera.updateMatrixWorld()
   }
 
   const handleLost = (event) => {
@@ -69,7 +92,8 @@ export async function createScene(host, { onLost }) {
     v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse)
     const depth = -v.z
     v.applyMatrix4(camera.projectionMatrix)
-    return { x: (v.x * 0.5 + 0.5) * width, y: (0.5 - v.y * 0.5) * height, depth }
+    const { x: left, y: top, width: w, height: h } = frame ?? { x: 0, y: 0, width, height }
+    return { x: left + (v.x * 0.5 + 0.5) * w, y: top + (0.5 - v.y * 0.5) * h, depth }
   }
 
   const marks = { box: null, outline: null, plate: null }
@@ -114,24 +138,27 @@ export async function createScene(host, { onLost }) {
   // The same scene as one still photo, in the steps that show how a synthetic
   // picture is made. The pose and the light belong to the photo, so there is no
   // sway and nothing follows the pointer.
+  const drawn = { j: -1, time: -1, light: -1 }
   const renderMaking = ({ j, time, light }) => {
+    // Most of the time this is a still picture, and it needs drawing only once.
+    if (!fit() && drawn.j === j && drawn.time === time && drawn.light === light) return marks
+    Object.assign(drawn, { j, time, light })
     const look = journeyLook(j)
     poseAt(j, { wide: true, aspect: width / height, making: true }, pose)
     const c = Math.cos(pose.el)
     camera.position.set(pose.x + pose.dist * Math.sin(pose.az) * c, pose.y + pose.dist * Math.sin(pose.el), pose.z + pose.dist * Math.cos(pose.az) * c)
     camera.lookAt(pose.x, pose.y, pose.z)
-    camera.setViewOffset(width, height, -pose.shiftX * width, pose.shiftY * height, width, height)
-    camera.updateMatrixWorld()
+    aim()
 
     const photo = light * look.photo
-    truck.update(PHOTO_TRAVEL, photo)
+    truck.update(PHOTO_TRAVEL, photo * PHOTO_LIGHT)
     truck.shared.uScanOn.value = 0
     beam.value.set(-3, 0.4)
     road.beam.position.x = beam.value.x
     road.beam.position.z = beam.value.y
     road.uniforms.uTravel.value = PHOTO_TRAVEL
     road.uniforms.uTime.value = 0
-    road.uniforms.uLight.value = photo
+    road.uniforms.uLight.value = photo * PHOTO_LIGHT
     road.uniforms.uTintOn.value = 0
     studio.uniforms.uOn.value = light * look.studio
     setPhoto(photo)
@@ -152,6 +179,7 @@ export async function createScene(host, { onLost }) {
   // q: story position; view: camera position on the same scale (it stays put
   // for reduced motion); time in seconds; light 0..1; pointer {x, y}
   const render = ({ q, view, time, light, pointer }) => {
+    fit()
     studio.uniforms.uOn.value = 0
     setPhoto(1)
     plume.uniforms.uRaw.value = 0
@@ -164,8 +192,7 @@ export async function createScene(host, { onLost }) {
     const c = Math.cos(el)
     camera.position.set(pose.x + pose.dist * Math.sin(az) * c, pose.y + pose.dist * Math.sin(el), pose.z + pose.dist * Math.cos(az) * c)
     camera.lookAt(pose.x, pose.y, pose.z)
-    camera.setViewOffset(width, height, -pose.shiftX * width, pose.shiftY * height, width, height)
-    camera.updateMatrixWorld()
+    aim()
 
     const travel = time * SPEED
     truck.update(travel, light)
@@ -199,7 +226,7 @@ export async function createScene(host, { onLost }) {
     return measureMarks(time, q > 1.8 && q < 3.85)
   }
 
-  resize()
+  fit()
   poseAt(0.5, { wide: width >= 900, aspect: width / height }, pose)
   let broken = false
   renderer.debug.onShaderError = () => { broken = true }
@@ -214,10 +241,16 @@ export async function createScene(host, { onLost }) {
   return {
     render,
     renderMaking,
-    resize,
+    resize: () => { stale = true },
     setQuality(next) {
+      if (next === quality) return
       quality = next
-      resize()
+      if (!frame) stale = true
+    },
+    /** Draw only this box of the page ({x, y, width, height}), or all of it. */
+    setFrame(next) {
+      frame = next
+      stale = true
     },
     dispose() {
       disposed = true
