@@ -101,10 +101,10 @@ describe('training data on the landing page', () => {
   const shown = () => copies().filter((el) => el.style.visibility !== 'hidden').map((el) => el.querySelector('h3').textContent)
   const stage = () => document.querySelector('[data-stage]')
 
-  it('comes between the results and the accuracy, and the menu links to it', () => {
+  it('comes after the results and before the accuracy, and the menu links to it', () => {
     open()
     const ids = [...document.querySelectorAll('main > section[id]')].map((el) => el.id)
-    expect(ids.slice(-3)).toEqual(['result', 'data', 'accuracy'])
+    expect(ids.slice(-4)).toEqual(['result', 'data', 'models', 'accuracy'])
     const link = within(screen.getByRole('navigation')).getByRole('link', { name: 'Training data' })
     expect(document.querySelector(link.getAttribute('href'))).toBe(document.getElementById('data'))
   })

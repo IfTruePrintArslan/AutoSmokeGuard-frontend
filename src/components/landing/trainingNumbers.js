@@ -16,6 +16,11 @@ export const TEST_CLIPS = { smoky: 113, clean: 294 }
 
 const percent = (part, whole) => Math.round((part / whole) * 100)
 
+// The smoke map's final photo test: smoky photos it found the smoke in.
+// Source: final photo test, the results table in the backend README.
+const photoTest = { found: 338, smoky: 359 }
+export const PHOTO_TEST = { ...photoTest, foundShare: percent(photoTest.found, photoTest.smoky) }
+
 const realSmoke = PICTURES.realPhotos + PICTURES.realStills
 const smoky = realSmoke + PICTURES.made
 const pictures = smoky + PICTURES.clean
