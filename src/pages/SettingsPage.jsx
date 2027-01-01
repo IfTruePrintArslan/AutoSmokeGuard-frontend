@@ -16,6 +16,7 @@ import {
 } from '../lib/settingsRules'
 import { logout } from '../features/auth/authSlice'
 import { pushToast } from '../features/ui/uiSlice'
+import { activeDetector } from '../lib/detectors'
 import { fmtFixed } from '../lib/safe'
 import { formatDate, formatConfidence } from '../lib/format'
 
@@ -216,13 +217,6 @@ const FIELDS = [
   'severity_moderate_max', 'frame_sample_rate', 'auto_generate_pdf', 'max_video_seconds',
   'plate_reading_enabled', 'plate_confidence_threshold',
 ]
-
-// The name the server gives; an older server only says whether the smoke map runs.
-function activeDetector(runtime) {
-  if (runtime.smoke_detector) return runtime.smoke_detector
-  if (runtime.smoke_map === true) return 'Smoke map (DINOv3)'
-  return runtime.smoke_map === false ? 'Backup: SmokeUNet' : ''
-}
 
 export default function SettingsPage() {
   const dispatch = useDispatch()
