@@ -10,12 +10,12 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js'
 
 export const EXHAUST = new Vector3(-2.9, 0.37, 0.62)
-export const PLATE = { x: -2.765, y: 0.8, width: 0.62, height: 0.2 }
-export const TRUCK_BOUNDS = { min: [-2.82, 0.02, -1.0], max: [2.72, 1.86, 1.0] }
+export const PLATE = { x: -2.776, y: 0.81, width: 0.62, height: 0.2 }
+export const TRUCK_BOUNDS = { min: [-2.82, 0.02, -1.0], max: [2.76, 1.92, 1.0] }
 export const SAMPLE_PLATE = 'ASG 271'
 
 const AXLES = [-1.5, 1.62]
-const WHEEL_R = 0.4
+const WHEEL_R = 0.42
 const HALF = 0.92
 
 // Narrows the nose in plan view and leans the cabin glass inwards.
@@ -27,12 +27,14 @@ function sculpt(geometry) {
     let z = p.getZ(i)
     if (x > 1.7) z *= 1 - 0.13 * ((x - 1.7) / 1) ** 2
     if (x < -2.3) z *= 1 - 0.04 * ((-2.3 - x) / 0.45)
-    if (y > 1.16) z *= 1 - 0.2 * ((y - 1.16) / 0.66)
+    if (y > 1.262) z *= 1 - 0.17 * ((y - 1.262) / 0.62)
     p.setZ(i, z)
   }
   p.needsUpdate = true
   return geometry
 }
+
+const flat = (g) => (g.index ? g.toNonIndexed() : g)
 
 function shapeOf(points) {
   const s = new Shape()
@@ -66,7 +68,7 @@ function build() {
   const solids = []
   const lines = []
   const add = (geometry, tone, { emit = 0, crease = 0.7, edges = false } = {}) => {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry
+    const g = flat(geometry)
     sculpt(g)
     if (edges) lines.push(new EdgesGeometry(g, 24))
     solids.push(tag(toCreasedNormals(g, crease), tone, emit))
@@ -82,7 +84,7 @@ function build() {
     if (edges) {
       const sharp = new ExtrudeGeometry(shape, { depth: zTo - zFrom + 0.006, bevelEnabled: false })
       sharp.translate(0, 0, zFrom - 0.003)
-      lines.push(new EdgesGeometry(sculpt(sharp.toNonIndexed()), 26))
+      lines.push(new EdgesGeometry(sculpt(flat(sharp)), 26))
     }
   }
   const box = (x, y, z, w, h, d, tone, options) => {
@@ -105,26 +107,28 @@ function build() {
   // Front half of the body: doors, wings, bonnet, nose.
   const front = [
     [-1.04, 0.44], ...archPoints(AXLES[1], 0.49),
-    [2.5, 0.44], [2.66, 0.52], [2.7, 0.74], [2.66, 0.95], [2.52, 1.035], [2.2, 1.09], [1.6, 1.14], [1.08, 1.17],
-    [-1.04, 1.18],
+    [2.5, 0.44], [2.66, 0.5], [2.71, 0.74], [2.7, 1.0], [2.62, 1.1], [2.44, 1.15], [1.9, 1.19], [1.1, 1.225],
+    [-1.04, 1.24],
   ]
   extrude(front, -HALF, HALF, 1)
 
   // Bed: two side walls with their own arches, a floor and the tailgate.
   const side = [
-    [-2.72, 0.56], [-2.6, 0.5], [-2.0, 0.44], ...archPoints(AXLES[0], 0.49), [-1.055, 0.44], [-1.055, 1.2], [-2.74, 1.2],
+    [-2.72, 0.56], [-2.6, 0.5], [-2.0, 0.44], ...archPoints(AXLES[0], 0.49), [-1.055, 0.44], [-1.055, 1.26], [-2.74, 1.26],
   ]
   extrude(side, HALF - 0.13, HALF, 1)
   extrude(side, -HALF, -HALF + 0.13, 1)
   box(-1.9, 0.74, 0, 1.68, 0.06, 1.62, 0.35)
-  box(-1.1, 0.95, 0, 0.06, 0.48, 1.62, 0.5)
-  extrude([[-2.75, 0.56], [-2.66, 0.56], [-2.66, 1.2], [-2.75, 1.2]], -0.79, 0.79, 1, { bevel: 0.02 })
+  box(-1.1, 0.98, 0, 0.06, 0.52, 1.62, 0.5)
+  extrude([[-2.75, 0.56], [-2.66, 0.56], [-2.66, 1.25], [-2.75, 1.25]], -0.775, 0.775, 1, { bevel: 0.02 })
+  // Pressed panel in the tailgate.
+  extrude([[-2.765, 0.66], [-2.7, 0.66], [-2.7, 0.95], [-2.765, 0.95]], -0.6, 0.6, 1, { bevel: 0.012 })
   // Dark core, so nobody looks through the wheel arches.
   box(0, 0.62, 0, 4.9, 0.42, 1.06, 0.05)
 
   // Cabin.
   const cab = [
-    [-1.0, 1.16], [1.1, 1.16], [0.36, 1.77], [0.18, 1.815], [-0.2, 1.835], [-0.62, 1.825], [-0.8, 1.78],
+    [-1.0, 1.2], [1.12, 1.2], [0.42, 1.83], [0.22, 1.885], [-0.2, 1.905], [-0.64, 1.895], [-0.84, 1.84],
   ]
   extrude(cab, -0.89, 0.89, 1, { bevel: 0.045, edges: false })
 
@@ -137,8 +141,8 @@ function build() {
     }
     polyline([...points, points[0]], z + 0.016)
   }
-  glass([[-0.08, 1.22], [0.9, 1.22], [0.3, 1.71], [-0.08, 1.745]], 0.893)
-  glass([[-0.86, 1.22], [-0.17, 1.22], [-0.17, 1.745], [-0.7, 1.735]], 0.893)
+  glass([[-0.08, 1.275], [0.93, 1.275], [0.36, 1.79], [-0.08, 1.82]], 0.893)
+  glass([[-0.9, 1.275], [-0.17, 1.275], [-0.17, 1.82], [-0.73, 1.81]], 0.893)
   const slab = (a, b, half, lift) => {
     // A pane spanning the cabin between two profile points.
     const dx = b[0] - a[0]
@@ -161,20 +165,21 @@ function build() {
     e.setAttribute('position', new BufferAttribute(new Float32Array(edge), 3))
     lines.push(sculpt(e))
   }
-  slab([0.44, 1.705], [1.02, 1.225], 0.8, -0.016) // windscreen
-  slab([-0.965, 1.24], [-0.825, 1.7], 0.74, -0.016) // rear window
+  slab([0.49, 1.77], [1.05, 1.265], 0.8, 0.02) // windscreen
+  slab([-0.978, 1.3], [-0.86, 1.77], 0.7, 0.02) // rear window
 
   // Seams and small parts that make it read as a real vehicle.
-  polyline([[0.98, 1.14], [0.98, 0.6], [0.92, 0.48], [-0.12, 0.48], [-0.12, 1.16]], HALF + 0.005)
-  polyline([[-0.12, 0.48], [-0.72, 0.48], [-0.98, 0.78], [-0.98, 1.16]], HALF + 0.005)
-  polyline([[-2.68, 1.0], [2.5, 0.96]], HALF + 0.005)
+  polyline([[0.98, 1.2], [0.98, 0.6], [0.92, 0.48], [-0.12, 0.48], [-0.12, 1.22]], HALF + 0.005)
+  polyline([[-0.12, 0.48], [-0.72, 0.48], [-0.98, 0.78], [-0.98, 1.22]], HALF + 0.005)
+  polyline([[-2.68, 1.06], [2.5, 1.0]], HALF + 0.005)
   for (const s of [-1, 1]) {
-    box(0.1, 1.05, s * (HALF + 0.012), 0.2, 0.035, 0.03, 0.7)
-    box(-0.76, 1.05, s * (HALF + 0.012), 0.2, 0.035, 0.03, 0.7)
-    box(0.93, 1.27, s * 1.04, 0.1, 0.17, 0.2, 0.9, { edges: true })
+    box(0.06, 1.12, s * (HALF + 0.012), 0.2, 0.035, 0.03, 0.7)
+    box(-0.78, 1.12, s * (HALF + 0.012), 0.2, 0.035, 0.03, 0.7)
+    box(0.9, 1.36, s * 1.05, 0.09, 0.18, 0.2, 0.9)
+    box(0.93, 1.29, s * 0.93, 0.05, 0.04, 0.2, 0.3)
     box(0.1, 0.4, s * 0.93, 1.75, 0.05, 0.16, 0.45, { edges: true }) // side step
-    box(-2.74, 1.0, s * 0.845, 0.05, 0.32, 0.13, 0.4, { emit: 2, edges: true }) // tail-light
-    box(2.6, 0.9, s * 0.72, 0.13, 0.13, 0.34, 0.6, { emit: 3, edges: true }) // headlight
+    box(-2.735, 1.02, s * 0.838, 0.05, 0.36, 0.1, 0.4, { emit: 2 }) // tail-light
+    box(2.645, 0.98, s * 0.755, 0.15, 0.13, 0.36, 0.6, { emit: 3 }) // headlight
     for (const ax of AXLES) {
       const flare = new TorusGeometry(0.5, 0.045, 8, 28, Math.PI)
       flare.scale(1, 0.98, 1)
@@ -183,10 +188,10 @@ function build() {
     }
   }
   box(-2.8, 0.53, 0, 0.16, 0.16, 1.78, 0.75, { edges: true }) // rear bumper
-  box(2.68, 0.53, 0, 0.16, 0.2, 1.78, 0.45, { edges: true }) // front bumper
-  box(2.69, 0.83, 0, 0.05, 0.2, 1.0, 0.12, { edges: true }) // grille
-  box(2.715, 0.83, 0, 0.03, 0.025, 0.98, 0.9)
-  box(-2.765, 1.09, 0, 0.03, 0.05, 0.3, 0.3, { edges: true }) // tailgate handle
+  box(2.69, 0.54, 0, 0.16, 0.22, 1.78, 0.5, { edges: true }) // front bumper
+  box(2.695, 0.88, 0, 0.05, 0.3, 1.16, 0.06, { edges: true }) // grille
+  for (const y of [0.8, 0.88, 0.96]) box(2.722, y, 0, 0.02, 0.022, 1.12, 0.95)
+  box(-2.757, 1.12, 0, 0.03, 0.05, 0.3, 0.15, { edges: true }) // tailgate handle
   const roll = (x1, y1, x2, y2, z1, z2, r) => {
     const a = new Vector3(x1, y1, z1)
     const b = new Vector3(x2, y2, z2)
@@ -198,25 +203,25 @@ function build() {
     add(g, 0.7, { crease: 1.2 })
   }
   // Roll bar behind the cabin, and the exhaust pipe.
-  roll(-1.22, 1.2, -1.22, 1.66, 0.8, 0.66, 0.032)
-  roll(-1.22, 1.2, -1.22, 1.66, -0.8, -0.66, 0.032)
-  roll(-1.22, 1.66, -1.22, 1.66, -0.68, 0.68, 0.032)
-  roll(-1.22, 1.64, -1.85, 1.22, 0.67, 0.84, 0.028)
-  roll(-1.22, 1.64, -1.85, 1.22, -0.67, -0.84, 0.028)
+  roll(-1.22, 1.26, -1.22, 1.74, 0.8, 0.68, 0.032)
+  roll(-1.22, 1.26, -1.22, 1.74, -0.8, -0.68, 0.032)
+  roll(-1.22, 1.74, -1.22, 1.74, -0.7, 0.7, 0.032)
+  roll(-1.22, 1.72, -1.95, 1.27, 0.69, 0.84, 0.028)
+  roll(-1.22, 1.72, -1.95, 1.27, -0.69, -0.84, 0.028)
   roll(-2.1, 0.37, EXHAUST.x, EXHAUST.y, EXHAUST.z, EXHAUST.z, 0.055)
 
   return { solid: mergeGeometries(solids), line: mergeGeometries(lines.map(onlyPosition)) }
 }
 
 function onlyPosition(geometry) {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry
+  const g = flat(geometry)
   Object.keys(g.attributes).forEach((name) => name !== 'position' && g.deleteAttribute(name))
   return g
 }
 
 function buildWheel() {
   const parts = []
-  const part = (g, tone, crease = 0.7) => parts.push(tag(toCreasedNormals(g.index ? g.toNonIndexed() : g, crease), tone))
+  const part = (g, tone, crease = 0.7) => parts.push(tag(toCreasedNormals(flat(g), crease), tone))
   const tyre = new TorusGeometry(WHEEL_R - 0.1, 0.1, 12, 40)
   tyre.scale(1, 1, 1.35)
   part(tyre, 0.14)
@@ -238,9 +243,11 @@ function buildWheel() {
 }
 
 const LIGHT = /* glsl */ `
-  // The beam comes down on the tail of the truck from above.
+  // The beam comes down from above and follows the story: uBeam is the spot
+  // on the road it points at.
+  uniform vec2 uBeam;
   float beamAt(vec3 p) {
-    vec2 d = p.xz - vec2(-2.7 + p.y * 0.05, 0.25);
+    vec2 d = p.xz - uBeam;
     float r = mix(3.1, 0.5, clamp(p.y / 7.0, 0.0, 1.0));
     return exp(-dot(d, d) / (r * r));
   }`
@@ -260,11 +267,15 @@ const solidFragment = /* glsl */ `
   uniform float uLight; uniform float uTravel; uniform float uMirror;
   varying vec3 vN; varying vec3 vP; varying vec2 vTone;
   ${LIGHT}
-  float lamps(vec3 r) {
-    // Street lamps sliding over the paint as the truck drives under them.
-    float s = r.x / max(r.y, 0.15) * 0.5 + uTravel * 0.11;
-    float d = abs(fract(s) - 0.5);
-    return smoothstep(0.17, 0.0, d) * smoothstep(0.12, 0.7, r.y) * smoothstep(1.1, 0.2, abs(r.z));
+  // What the paint sees: a glow on the horizon, one long strip of light at
+  // shoulder height and street lamps that slide past overhead.
+  vec3 around(vec3 r) {
+    float lampAt = abs(fract(r.x / max(r.y, 0.12) * 0.22 + uTravel * 0.045) - 0.5);
+    float lamp = smoothstep(0.2, 0.0, lampAt) * smoothstep(0.25, 0.75, r.y);
+    float strip = exp(-pow((r.y - 0.34) * 11.0, 2.0)) * (0.55 + 0.45 * sin(r.x * 2.4 + 1.0));
+    float horizon = exp(-abs(r.y) * 9.0);
+    return vec3(0.80, 0.88, 1.0) * (0.035 + horizon * 0.16 + strip * 0.62)
+      + vec3(1.0, 0.95, 0.87) * lamp * 0.9;
   }
   void main() {
     vec3 n = normalize(vN);
@@ -273,31 +284,41 @@ const solidFragment = /* glsl */ `
     vec3 p = vec3(vP.x, abs(vP.y), vP.z);
     float mir = mix(1.0, -1.0, uMirror);
     vec3 up = vec3(n.x, n.y * mir, n.z);
-    vec3 r = reflect(-v, n); r.y *= mir;
+    // Panels are flat in the mesh; bending the normal gives them the gentle
+    // crown of pressed metal, so light runs across them.
+    float panel = step(0.55, vTone.x) + step(vTone.y, -0.5);
+    vec3 m = abs(up);
+    up.y += panel * step(0.7, m.z) * (p.y - 0.86) * (p.y > 1.27 ? 0.45 : 0.85);
+    up.x += panel * step(0.7, m.z) * p.x * 0.05;
+    up.z += panel * step(0.7, m.y) * p.z * 0.42;
+    up.z += panel * step(0.7, m.x) * p.z * 0.34;
+    up.y += panel * step(0.7, m.x) * (p.y - 0.9) * 0.7;
+    up = normalize(up);
+    vec3 view = vec3(v.x, v.y * mir, v.z);
+    vec3 r = reflect(-view, up);
     float glass = step(vTone.y, -0.5);
     float tone = vTone.x;
     float beam = beamAt(p);
-    vec3 toBeam = normalize(vec3(-2.4, 7.0, 0.3) - p);
+    vec3 toBeam = normalize(vec3(uBeam.x + clamp(-uBeam.x - 1.5, -1.0, 1.0) * -0.6, 6.5, uBeam.y * 2.0) - p);
     float key = max(dot(up, toBeam), 0.0) * beam;
-    float spec = pow(max(dot(r, toBeam), 0.0), 26.0) * beam;
-    float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-    float sky = 0.5 + 0.5 * up.y;
-    vec3 cool = vec3(0.60, 0.66, 0.74);
+    float spec = pow(max(dot(r, toBeam), 0.0), 40.0) * beam;
+    float fres = pow(1.0 - clamp(dot(up, view), 0.0, 1.0), 4.0);
+    vec3 cool = vec3(0.62, 0.69, 0.78);
     vec3 warm = vec3(1.0, 0.95, 0.87);
-    vec3 col = cool * tone * (0.045 + 0.085 * sky);
-    col += cool * tone * 0.16 * max(dot(up, normalize(vec3(0.5, 0.35, 0.8))), 0.0);
-    col += cool * tone * 0.16 * max(dot(up, normalize(vec3(-0.3, 0.4, -0.9))), 0.0);
-    col += warm * tone * key * 0.62;
-    col += warm * spec * (0.25 + 0.6 * tone);
-    col += cool * fres * (0.34 * tone + 0.06 + 0.25 * glass) * (0.35 + 0.65 * sky);
-    col += vec3(0.95, 0.96, 1.0) * lamps(r) * (0.2 * tone + 0.16 * glass) * (0.3 + 0.7 * fres + 0.2);
+    vec3 col = cool * tone * (0.028 + 0.05 * (0.5 + 0.5 * up.y));
+    col += cool * tone * 0.07 * max(dot(up, normalize(vec3(0.6, 0.3, 0.75))), 0.0);
+    col += cool * tone * 0.10 * max(dot(up, normalize(vec3(-0.9, 0.25, -0.1))), 0.0);
+    col += warm * tone * (1.0 - glass) * key * 0.5;
+    col += warm * spec * (0.7 * tone + 0.05) * (1.0 - 0.8 * glass);
+    float shine = mix(0.05 + 0.34 * tone, 0.15, glass);
+    col += around(r) * (shine + (1.0 - shine) * fres * (0.25 + 0.6 * max(tone, glass)));
     // Contact darkness low on the body.
     col *= mix(0.35, 1.0, smoothstep(0.12, 0.8, p.y));
     if (vTone.y > 2.5) col = mix(col, vec3(1.0, 0.97, 0.9), 0.92);
-    else if (vTone.y > 1.5) col = mix(col, vec3(0.62, 0.13, 0.11), 0.85);
+    else if (vTone.y > 1.5) col = vec3(0.34, 0.045, 0.035) * (0.55 + 0.75 * exp(-pow((p.y - 1.02) * 7.0, 2.0))) + around(r) * 0.12;
     col *= uLight;
     float a = 1.0;
-    if (uMirror > 0.5) { col *= 0.8; a = smoothstep(1.7, 0.0, p.y); }
+    if (uMirror > 0.5) { col *= 1.5; a = smoothstep(2.1, 0.1, p.y); }
     gl_FragColor = vec4(mix(vec3(0.039), col + 0.008, a), 1.0);
   }`
 
@@ -317,7 +338,7 @@ const lineFragment = /* glsl */ `
   varying vec3 vP; varying float vD;
   ${LIGHT}
   void main() {
-    float lit = 0.10 + 0.34 * beamAt(vP);
+    float lit = 0.05 + 0.22 * beamAt(vP);
     float sweep = exp(-pow((vP.x - uScanX) * 1.5, 2.0)) * uScanOn;
     gl_FragColor = vec4(vec3(0.92, 0.95, 1.0), (lit + sweep * 0.75) * uLight);
   }`
@@ -334,7 +355,7 @@ const pointVertex = /* glsl */ `
     float facing = smoothstep(-0.05, 0.3, dot(n, normalize(cameraPosition - w.xyz)));
     float sweep = exp(-pow((w.x - uScanX) * 1.1, 2.0));
     float trail = smoothstep(uScanX - 0.1, uScanX + 3.2, w.x) * smoothstep(-4.5, -3.0, uScanX);
-    vA = facing * uLight * (0.12 * beamAt(w.xyz) + uScanOn * (sweep * 0.95 + trail * 0.28)) * (0.45 + 0.55 * aRand);
+    vA = facing * uLight * (0.02 * beamAt(w.xyz) + uScanOn * (sweep * 0.95 + trail * 0.28)) * (0.45 + 0.55 * aRand);
     gl_Position = projectionMatrix * mv;
     gl_Position.z -= 0.0008 * gl_Position.w;
     gl_PointSize = clamp(uScale * (0.010 + 0.008 * aRand) / -mv.z, 1.0, 5.0);
@@ -384,11 +405,11 @@ function drawPlate(canvas) {
   c.fillText(SAMPLE_PLATE, w / 2, h * 0.53)
 }
 
-export function createTruck({ pointCount }) {
+export function createTruck({ pointCount, beam }) {
   const group = new Group()
   const mirror = new Group()
   const shared = {
-    uLight: { value: 0 }, uTravel: { value: 0 },
+    uLight: { value: 0 }, uTravel: { value: 0 }, uBeam: beam,
     uScanX: { value: 5 }, uScanOn: { value: 0 }, uScale: { value: 800 },
   }
   const { solid, line } = build()
@@ -482,8 +503,8 @@ export function createTruck({ pointCount }) {
     group.add(m)
   }
   for (const s of [-1, 1]) {
-    glow([2.72, 0.9, s * 0.68], [1, 0, s * 0.15], 1.9, [1.0, 0.94, 0.84])
-    glow([-2.8, 1.0, s * 0.82], [-1, 0, s * 0.1], 0.85, [0.6, 0.12, 0.09])
+    glow([2.76, 0.98, s * 0.7], [1, 0, s * 0.15], 1.9, [1.0, 0.94, 0.84])
+    glow([-2.8, 1.02, s * 0.83], [-1, 0, s * 0.1], 0.8, [0.42, 0.07, 0.05])
   }
 
   return {

@@ -66,7 +66,7 @@ html.lenis body {
   align-items: center;
   gap: 32px;
   padding: 18px var(--gutter) 30px;
-  background: linear-gradient(rgba(10, 10, 10, 0.94) 35%, rgba(10, 10, 10, 0));
+  background: linear-gradient(rgba(10, 10, 10, 0.86) 30%, rgba(10, 10, 10, 0));
   pointer-events: none;
 }
 
@@ -254,7 +254,7 @@ html.lenis body {
 
 .lp-contour {
   fill: var(--sev);
-  fill-opacity: 0.1;
+  fill-opacity: 0.05;
   stroke: var(--sev);
   stroke-width: 2;
 }
@@ -265,9 +265,8 @@ html.lenis body {
   stroke-dasharray: 1;
 }
 
-.lp-node {
-  fill: var(--color-bg);
-  stroke: #f5f5f5;
+.lp-stem {
+  stroke: var(--sev);
   stroke-width: 2;
 }
 
@@ -326,7 +325,7 @@ html.lenis body {
 }
 
 .lp-shade {
-  background: linear-gradient(rgba(10, 10, 10, 0.5), transparent 22%, transparent 82%, rgba(10, 10, 10, 0.55));
+  background: linear-gradient(rgba(10, 10, 10, 0.2), transparent 20%, transparent 82%, rgba(10, 10, 10, 0.55));
 }
 
 /* ── Hero ── */
@@ -415,9 +414,18 @@ html.lenis body {
   justify-content: flex-end;
 }
 
+.lp-step-top .lp-pin {
+  align-items: flex-start;
+  padding-top: clamp(104px, 17vh, 190px);
+}
+
 .lp-copy {
   position: relative;
-  width: min(39vw, 620px);
+  width: min(36vw, 600px);
+}
+
+.lp-step-top .lp-copy {
+  width: min(62vw, 1000px);
 }
 
 .lp-step-right .lp-copy {
@@ -487,12 +495,12 @@ html.lenis body {
 /* ── The turn from the road to the result ── */
 .lp-turn .lp-pin {
   justify-content: center;
-  padding-inline: 0;
+  padding: 90px 0 26vh;
   overflow: clip;
 }
 
 .lp-turn h2 {
-  font-size: clamp(54px, 13.2vw, 270px);
+  font-size: clamp(38px, 10.2vw, 210px);
   line-height: 0.92;
   letter-spacing: -0.058em;
   text-align: center;
@@ -897,16 +905,20 @@ html.lenis body {
     height: 185vh;
   }
 
-  .lp-pin {
+  .lp-pin,
+  .lp-step-top .lp-pin {
     align-items: flex-end;
+    padding-top: 90px;
     padding-bottom: max(44px, 7svh);
   }
 
   .lp-turn .lp-pin {
     align-items: center;
+    padding-block: 90px 24vh;
   }
 
   .lp-copy,
+  .lp-step-top .lp-copy,
   .lp-step-right .lp-copy {
     width: min(100%, 600px);
   }

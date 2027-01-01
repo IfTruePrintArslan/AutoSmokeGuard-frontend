@@ -12,10 +12,10 @@ const TILE = 128
 // Centre line and radius of the plume for a puff of age `life` (0 to 1).
 // The same curve is used in the shader below and for the outline on screen.
 export function plumeAt(life, out = {}) {
-  out.x = EXHAUST.x - 0.05 - 6.2 * life ** 0.86
-  out.y = EXHAUST.y + 1.35 * life ** 1.25
+  out.x = EXHAUST.x - 0.05 - 4.9 * life ** 0.84
+  out.y = EXHAUST.y + 1.5 * life ** 1.15
   out.z = EXHAUST.z + 0.35 * life
-  out.r = 0.06 + 1.02 * life ** 0.8
+  out.r = 0.07 + 0.95 * life ** 0.72
   return out
 }
 
@@ -62,7 +62,7 @@ function puffTexture() {
         const r = Math.hypot(px + wx * 0.55, py + wy * 0.55)
         const cloud = fbm(px * 2.6 + wx * 2 + t * 13, py * 2.6 + wy * 2 + 31)
         const edge = Math.max(0, 1 - Math.hypot(px, py))
-        let d = Math.max(0, 1 - r * 1.12) * 1.25 + (cloud - 0.5) * 1.15 * Math.min(1, edge * 2.4)
+        let d = Math.max(0, 1 - r * 1.1) * 1.3 + (cloud - 0.52) * 1.5 * Math.min(1, edge * 2.2)
         d = Math.min(1, Math.max(0, d)) * Math.min(1, edge * 3.2)
         height[ox + x + (oy + y) * size] = d * d * (3 - 2 * d)
       }
@@ -73,8 +73,8 @@ function puffTexture() {
     for (let x = 0; x < size; x += 1) {
       const i = x + y * size
       const at = (a, b) => height[Math.min(size - 1, Math.max(0, a)) + Math.min(size - 1, Math.max(0, b)) * size]
-      const dx = (at(x + 2, y) - at(x - 2, y)) * 3.2
-      const dy = (at(x, y + 2) - at(x, y - 2)) * 3.2
+      const dx = (at(x + 2, y) - at(x - 2, y)) * 3.1
+      const dy = (at(x, y + 2) - at(x, y - 2)) * 3.1
       const len = Math.hypot(dx, dy, 1)
       data[i * 4] = height[i] * 255
       data[i * 4 + 1] = (-dx / len * 0.5 + 0.5) * 255
@@ -93,9 +93,9 @@ function puffTexture() {
 const PATH = /* glsl */ `
   uniform float uTime; uniform vec3 uFrom;
   vec3 plumeCentre(float life) {
-    return uFrom + vec3(-0.05 - 6.2 * pow(life, 0.86), 1.35 * pow(life, 1.25), 0.35 * life);
+    return uFrom + vec3(-0.05 - 4.9 * pow(life, 0.84), 1.5 * pow(life, 1.15), 0.35 * life);
   }
-  float plumeRadius(float life) { return 0.06 + 1.02 * pow(life, 0.8); }
+  float plumeRadius(float life) { return 0.07 + 0.95 * pow(life, 0.72); }
   // Slow rolling turbulence, carried along with the smoke.
   vec3 swirl(vec3 p, float t) {
     vec3 a = vec3(
@@ -119,8 +119,8 @@ const puffVertex = /* glsl */ `
     float ang = aSeed.y * 6.2832;
     float rad = sqrt(aSeed.z) * 0.62;
     c += vec3((aSeed.w - 0.5) * 0.9, cos(ang) * rad, sin(ang) * rad) * r;
-    c += swirl(c * 0.85 + vec3(uTime * 0.55, 0.0, aSeed.w * 1.5), uTime) * 0.17 * r;
-    float size = r * mix(0.85, 1.55, aShape.x) * 1.25;
+    c += swirl(c * 0.85 + vec3(uTime * 0.55, 0.0, aSeed.w * 1.5), uTime) * 0.24 * r;
+    float size = r * mix(0.7, 1.45, aShape.x) * 1.1;
     c.y = max(c.y, size * 0.22);
     float spin = aShape.y * 6.2832 + (aShape.z - 0.5) * (uTime * 0.5 + life * 2.0);
     vRot = vec2(cos(spin), sin(spin));
@@ -133,7 +133,7 @@ const puffVertex = /* glsl */ `
     vTile = vec2(step(0.5, fract(aShape.w * 2.0)), step(0.5, aShape.w)) * 0.5;
     vec4 mv = viewMatrix * vec4(vP, 1.0);
     vLife = life;
-    vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 1.35) * mix(0.62, 0.34, life) * uDensity;
+    vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 1.5) * mix(1.0, 0.95, life) * uDensity;
     vA *= smoothstep(0.7, 2.4, -(viewMatrix * vec4(c, 1.0)).z);
     gl_Position = projectionMatrix * mv;
   }`
@@ -152,12 +152,12 @@ const puffFragment = /* glsl */ `
     float beam = beamAt(vP);
     float top = clamp(0.5 + 0.75 * n.y + 0.55 * k.y, 0.0, 1.0);
     float back = clamp(0.5 + 0.7 * n.x, 0.0, 1.0);
-    vec3 shade = mix(vec3(0.055, 0.058, 0.064), vec3(0.17, 0.175, 0.185), top);
-    vec3 col = shade + vec3(1.0, 0.95, 0.87) * beam * (0.05 + 0.62 * top * top);
+    vec3 shade = mix(vec3(0.035, 0.038, 0.045), vec3(0.27, 0.28, 0.30), top * top);
+    vec3 col = shade + vec3(1.0, 0.95, 0.87) * beam * (0.02 + 0.85 * top * top);
     col += vec3(0.5, 0.56, 0.64) * 0.09 * back;
     col *= mix(1.0, 0.72, uDark);
     float lum = dot(col, vec3(0.33));
-    col = mix(col, uTint * (0.10 + lum * 1.35), uMark * 0.72);
+    col = mix(col, uTint * (0.05 + lum * 1.3), uMark * 0.6);
     float a = t.r * vA;
     a *= smoothstep(-0.02, 0.42, vP.y);
     float inTruck = smoothstep(-3.15, -2.78, vP.x) * smoothstep(1.35, 1.1, vP.y);
@@ -182,7 +182,7 @@ const moteVertex = /* glsl */ `
     c += swirl(c * 0.9 + vec3(uTime * 0.55, 0.0, 0.0), uTime) * 0.2 * r;
     vec4 mv = viewMatrix * vec4(c, 1.0);
     vBeam = beamAt(c);
-    vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 0.9) * (0.12 + 0.3 * vBeam + 0.75 * uMark) * uLight * min(uDensity + 0.2, 1.0);
+    vA = smoothstep(0.0, 0.05, life) * pow(1.0 - life, 0.9) * (0.03 + 0.09 * vBeam + 0.5 * uMark) * uLight * min(uDensity + 0.2, 1.0);
     vA *= smoothstep(0.02, 0.2, c.y) * smoothstep(0.7, 2.0, -mv.z);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp(uScale * (0.012 + 0.014 * aSeed.w) / -mv.z, 1.0, 7.0);
@@ -197,12 +197,12 @@ const moteFragment = /* glsl */ `
     gl_FragColor = vec4(col * vA * smoothstep(0.5, 0.15, d), 1.0);
   }`
 
-export function createPlume({ puffs, motes }) {
+export function createPlume({ puffs, motes, beam }) {
   const group = new Group()
   const map = puffTexture()
   const uniforms = {
     uTime: { value: 0 }, uRate: { value: 0.115 }, uDensity: { value: 0.7 }, uMark: { value: 0 }, uDark: { value: 0 },
-    uTint: { value: new Vector3(1, 1, 1) }, uLight: { value: 0 }, uMap: { value: map }, uFrom: { value: EXHAUST }, uScale: { value: 800 },
+    uTint: { value: new Vector3(1, 1, 1) }, uLight: { value: 0 }, uMap: { value: map }, uBeam: beam, uFrom: { value: EXHAUST }, uScale: { value: 800 },
   }
   const quad = new PlaneGeometry(1, 1)
   const geometry = new InstancedBufferGeometry()

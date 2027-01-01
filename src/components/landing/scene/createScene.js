@@ -1,6 +1,6 @@
 // Owns the renderer and the 3D objects. It has no loop of its own: the page's
 // single animation loop calls `render` with the story position.
-import { LinearSRGBColorSpace, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import { Color, LinearSRGBColorSpace, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import { createTruck, EXHAUST, PLATE, TRUCK_BOUNDS } from './truck'
 import { createRoad } from './road'
 import { createPlume, plumeAt } from './plume'
@@ -15,13 +15,14 @@ export async function createScene(host, { onLost }) {
   const canvas = document.createElement('canvas')
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
   renderer.outputColorSpace = LinearSRGBColorSpace // the shaders write display colours directly
-  renderer.setClearColor(0x0a0a0a, 1)
+  renderer.setClearColor(new Color().setRGB(0.0392, 0.0392, 0.0392), 1)
   const scene = new Scene()
   const camera = new PerspectiveCamera(FOV, 1, 0.1, 140)
 
-  const truck = createTruck({ pointCount: small ? 9000 : 22000 })
-  const road = createRoad({ small })
-  const plume = createPlume(small ? { puffs: 150, motes: 600 } : { puffs: 260, motes: 1400 })
+  const beam = { value: new Vector2(-2.9, 0.4) } // one uniform, shared by every shader
+  const truck = createTruck({ pointCount: small ? 9000 : 22000, beam })
+  const road = createRoad({ small, beam })
+  const plume = createPlume(small ? { puffs: 170, motes: 500, beam } : { puffs: 320, motes: 1100, beam })
   truck.mirror.traverse((o) => { o.renderOrder = -2 })
   scene.add(truck.mirror, road.group, truck.group, plume.group)
   road.uniforms.uTint.value = plume.uniforms.uTint.value
@@ -76,7 +77,7 @@ export async function createScene(host, { onLost }) {
     const focal = height / (2 * Math.tan((FOV * Math.PI) / 360))
     const at = {}
     for (let i = 0; i < 11; i += 1) {
-      const life = 0.015 + (i / 10) * 0.66
+      const life = 0.01 + (i / 10) * 0.74
       plumeAt(life, at)
       const p = project(at.x, Math.max(at.y, at.r * 0.55), at.z)
       if (p.depth < 0.5) continue
@@ -113,6 +114,12 @@ export async function createScene(host, { onLost }) {
     // The scan runs nose to tail while the camera swings round.
     truck.shared.uScanOn.value = ramp(q, 0.72, 0.9) * (1 - 0.75 * ramp(q, 1.45, 1.9)) * (1 - ramp(q, 3.6, 3.9))
     truck.shared.uScanX.value = 3.6 - 8.4 * ramp(q, 0.78, 1.42)
+
+    // The beam moves to whatever the story is about: tail, whole truck, smoke.
+    const onTruck = ramp(q, 0.55, 1.05) * (1 - ramp(q, 1.5, 2))
+    beam.value.set(-2.9 + 3.7 * onTruck - 0.5 * ramp(q, 1.6, 2.1) * (1 - ramp(q, 3.6, 4)), 0.4 + 0.3 * onTruck)
+    road.beam.position.x = beam.value.x
+    road.beam.position.z = beam.value.y
 
     road.uniforms.uTravel.value = travel
     road.uniforms.uTime.value = time

@@ -14,7 +14,7 @@ function Stage() {
       <svg className="lp-marks">
         <path data-m="contour" className="lp-contour" />
         <path data-m="link" className="lp-link" pathLength="1" />
-        <circle data-m="node" className="lp-node" r="4" />
+        <path data-m="stem" className="lp-stem" />
         <rect data-m="box" className="lp-box" rx="3" pathLength="1" />
         <rect data-m="plate" className="lp-box" rx="4" pathLength="1" />
       </svg>

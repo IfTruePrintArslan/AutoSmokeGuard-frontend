@@ -13,7 +13,7 @@ const roadVertex = /* glsl */ `
   }`
 
 const roadFragment = /* glsl */ `
-  uniform float uTravel; uniform float uLight; uniform vec3 uTint; uniform float uTintOn;
+  uniform float uTravel; uniform float uLight; uniform vec3 uTint; uniform float uTintOn; uniform vec2 uBeam;
   varying vec3 vP;
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float noise(vec2 p) {
@@ -29,10 +29,10 @@ const roadFragment = /* glsl */ `
     float dist = length(vP - cameraPosition);
     float near = smoothstep(26.0, 6.0, dist);
     float wet = noise(g * vec2(0.22, 0.75)) * 0.6 + noise(g * vec2(0.7, 2.1) + 7.0) * 0.4;
-    float grain = mix(0.5, hash(floor(g * 42.0)), near * smoothstep(0.06, 0.02, fwidth(vP.z)));
+    float grain = mix(0.5, noise(g * 34.0) * 0.55 + noise(g * 71.0 + 3.0) * 0.45, near);
 
     // Light falling on the road: the beam, the headlights, a little tail-light.
-    vec2 b = vP.xz - vec2(-2.7, 0.35);
+    vec2 b = vP.xz - uBeam;
     float pool = exp(-dot(b, b) / 9.0);
     float hx = vP.x - 2.7;
     float head = 0.0;
@@ -46,8 +46,8 @@ const roadFragment = /* glsl */ `
 
     vec3 base = vec3(0.030, 0.032, 0.036) + 0.018 * grain;
     vec3 col = base * (0.5 + 0.5 * uLight);
-    col += vec3(1.0, 0.95, 0.87) * pool * (0.085 + 0.13 * grain + 0.10 * smoothstep(0.5, 0.8, wet)) * uLight;
-    col += vec3(1.0, 0.95, 0.86) * head * (0.10 + 0.20 * grain + 0.12 * smoothstep(0.45, 0.8, wet)) * uLight;
+    col += vec3(1.0, 0.95, 0.87) * pool * (0.11 + 0.17 * grain + 0.13 * smoothstep(0.5, 0.8, wet)) * uLight;
+    col += vec3(1.0, 0.95, 0.86) * head * (0.13 + 0.26 * grain + 0.16 * smoothstep(0.45, 0.8, wet)) * uLight;
     col += vec3(0.30, 0.05, 0.04) * tail * (0.25 + 0.4 * wet) * uLight;
     col += uTint * uTintOn * exp(-pow((vP.x + 4.6) * 0.42, 2.0) - pow((vP.z - 0.7) * 0.8, 2.0)) * 0.05 * (0.4 + wet);
 
@@ -65,9 +65,9 @@ const roadFragment = /* glsl */ `
 
     // Wet patches let the reflection through.
     float fres = pow(1.0 - abs(normalize(cameraPosition - vP).y), 2.0);
-    float see = (0.16 + 0.5 * smoothstep(0.35, 0.75, wet)) * (0.35 + 0.65 * fres);
+    float see = (0.42 + 0.53 * smoothstep(0.35, 0.72, wet)) * (0.4 + 0.6 * fres);
     see *= 1.0 - 0.5 * under;
-    float fog = smoothstep(9.0, 34.0, dist);
+    float fog = smoothstep(8.0, 42.0, dist);
     col = mix(col, vec3(0.039), fog);
     gl_FragColor = vec4(col, 1.0 - see * (1.0 - fog));
   }`
@@ -89,7 +89,7 @@ const beamFragment = /* glsl */ `
     float edge = pow(abs(dot(normalize(vN), v)), 2.6);
     float fall = smoothstep(0.0, 0.28, vH) * (0.25 + 0.75 * vH * vH);
     float drift = 0.82 + 0.18 * sin(vP.y * 1.7 + vP.x * 1.3 + uTime * 0.35) * sin(vP.z * 2.1 - uTime * 0.22);
-    gl_FragColor = vec4(vec3(1.0, 0.96, 0.89) * edge * fall * drift * 0.16 * uLight, 1.0);
+    gl_FragColor = vec4(vec3(1.0, 0.96, 0.89) * edge * fall * drift * 0.2 * uLight, 1.0);
   }`
 
 const dotVertex = /* glsl */ `
@@ -114,11 +114,11 @@ const dotFragment = /* glsl */ `
     gl_FragColor = vec4(vec3(1.0, 0.96, 0.9) * vA * smoothstep(1.0, 0.55, d), 1.0);
   }`
 
-export function createRoad({ small }) {
+export function createRoad({ small, beam: spot }) {
   const group = new Group()
   const uniforms = {
     uTravel: { value: 0 }, uLight: { value: 0 }, uTime: { value: 0 }, uScale: { value: 800 },
-    uTint: { value: null }, uTintOn: { value: 0 },
+    uBeam: spot, uTint: { value: null }, uTintOn: { value: 0 },
   }
   const road = new Mesh(
     new PlaneGeometry(120, 90),
@@ -128,14 +128,14 @@ export function createRoad({ small }) {
   road.renderOrder = -1
   group.add(road)
 
-  const cone = new ConeGeometry(2.9, 7.6, 64, 1, true)
+  const cone = new ConeGeometry(2.9, 11, 64, 1, true)
   const beam = new Mesh(
     cone,
     new ShaderMaterial({
       vertexShader: beamVertex, fragmentShader: beamFragment, uniforms, transparent: true, depthWrite: false, blending: AdditiveBlending, side: 2,
     }),
   )
-  beam.position.set(-2.55, 3.8, 0.25)
+  beam.position.y = 5.5
   beam.renderOrder = 4
   group.add(beam)
 
@@ -169,5 +169,5 @@ export function createRoad({ small }) {
   }))
   dots.frustumCulled = false
   group.add(dots)
-  return { group, uniforms }
+  return { group, uniforms, beam }
 }

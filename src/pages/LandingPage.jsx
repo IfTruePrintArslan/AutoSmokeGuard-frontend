@@ -86,14 +86,14 @@ export default function LandingPage() {
           <p>Your file is searched for cars, motorcycles, buses and trucks. Each one it finds gets its own box.</p>
         </Step>
 
-        <Step side="left" title="Then, find its smoke.">
+        <Step side="top" title="Then, find its smoke.">
           <p>
             Exhaust smoke is outlined and linked to the vehicle it came from. If the owner is not clear, the result says
             so.
           </p>
         </Step>
 
-        <Step side="left" title="How heavy is it?">
+        <Step side="top" title="How heavy is it?">
           <p>Every smoky vehicle gets a rating, from a thin haze to a dark cloud.</p>
           <ol className="lp-ladder" data-ladder data-level="low">
             <li data-sev="low">Low</li>

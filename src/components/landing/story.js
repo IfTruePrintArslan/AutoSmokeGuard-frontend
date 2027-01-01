@@ -69,6 +69,8 @@ export function startStory(root, { reduced }) {
   let quality = 1
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 }
   const color = {}
+  const vehicle = { x: 0, y: 0 }
+  let smokeTagWidth = 100
 
   const measure = () => {
     const y = window.scrollY
@@ -81,6 +83,7 @@ export function startStory(root, { reduced }) {
       const r = el.getBoundingClientRect()
       return { top: r.top + y, height: r.height }
     })
+    smokeTagWidth = marks.smokeTag.offsetWidth
     maxScroll = Math.max(1, document.documentElement.scrollHeight - viewport)
   }
 
@@ -108,26 +111,36 @@ export function startStory(root, { reduced }) {
       const { x, y, w, h } = m.box
       for (const [k, v] of Object.entries({ x, y, width: w, height: h })) marks.box.setAttribute(k, px(v))
       marks.box.style.strokeDashoffset = 1 - box
-      place(marks.boxTag, Math.min(Math.max(x, 12), width - 90), Math.max(y - 30, 64))
+      vehicle.x = Math.min(Math.max(x - 1, 12), width - 90)
+      vehicle.y = Math.max(y - 32, 64)
+      place(marks.boxTag, vehicle.x, vehicle.y)
     }
 
     show(marks.contour, smoke > 0 ? smoke * leave : 0)
     show(marks.link, link > 0 ? leave : 0)
-    show(marks.node, link * leave)
+    show(marks.stem, ramp(q, 2.2, 2.4) * leave)
     show(marks.smokeTag, ramp(q, 2.2, 2.4) * leave)
     if (smoke > 0 && leave > 0 && m.plume.length > 3) {
       marks.contour.setAttribute('d', contourPath(m.plume))
-      const c = m.plume[Math.min(5, m.plume.length - 1)]
-      const from = { x: m.box.x + m.box.w / 2, y: m.box.y }
-      const top = Math.min(...m.plume.map((p) => p.y - p.r))
-      const to = { x: c.x, y: c.y - c.r }
-      const lift = Math.min(from.y, to.y) - 34
-      marks.link.setAttribute('d', `M${px(from.x)} ${px(from.y)}C${px(from.x)} ${px(lift)} ${px(to.x)} ${px(lift)} ${px(to.x)} ${px(to.y)}`)
+      // The smoke's tag sits above the outline, always clear of the
+      // vehicle's tag, and the link joins the two.
+      const peak = m.plume.reduce((best, p) => (p.y - p.r < best.y - best.r ? p : best))
+      const top = peak.y - peak.r
+      const tag = {
+        x: Math.max(12, Math.min(peak.x - 52, vehicle.x - smokeTagWidth - 44)),
+        y: Math.max(top - 46, 64),
+      }
+      const foot = Math.min(...m.plume.map((c) => {
+        const dx = tag.x + 14 - c.x
+        return Math.abs(dx) < c.r ? c.y - Math.sqrt(c.r * c.r - dx * dx) : Infinity
+      }), peak.y)
+      place(marks.smokeTag, tag.x, tag.y)
+      const from = { x: tag.x + smokeTagWidth, y: tag.y + 13 }
+      const to = { x: vehicle.x, y: vehicle.y + 13 }
+      const reach = Math.max(24, Math.abs(to.x - from.x) * 0.45)
+      marks.link.setAttribute('d', `M${px(from.x)} ${px(from.y)}C${px(from.x + reach)} ${px(from.y)} ${px(to.x - reach)} ${px(to.y)} ${px(to.x)} ${px(to.y)}`)
       marks.link.style.strokeDashoffset = 1 - link
-      marks.node.setAttribute('cx', px(to.x))
-      marks.node.setAttribute('cy', px(to.y))
-      const far = m.plume[m.plume.length - 1]
-      place(marks.smokeTag, Math.min(Math.max(far.x - far.r * 0.4, 12), width - 170), Math.max(top - 38, 64))
+      marks.stem.setAttribute('d', `M${px(tag.x + 14)} ${px(tag.y + 26)}V${px(foot + 2)}`)
     }
 
     show(marks.plate, plate)
@@ -163,6 +176,7 @@ export function startStory(root, { reduced }) {
       severity = level
       ladder.dataset.level = level
       marks.smokeText.textContent = { low: 'Low', moderate: 'Moderate', high: 'High' }[level]
+      smokeTagWidth = marks.smokeTag.offsetWidth
     }
 
     if (!reduced) {
