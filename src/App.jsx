@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Routes, Route, Outlet, useLocation } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import AppLayout from './components/layout/AppLayout'
 import NotFoundInShell from './components/layout/NotFoundInShell'
@@ -8,6 +8,7 @@ import ErrorBoundary from './components/ui/ErrorBoundary'
 import Spinner from './components/ui/Spinner'
 import LoginPage from './pages/LoginPage'
 
+const LandingPage = lazy(() => import('./pages/LandingPage'))
 const RegisterPage = lazy(() => import('./pages/RegisterPage'))
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'))
@@ -67,6 +68,16 @@ function App() {
     // route — so a render-time TypeError can never white-screen the SPA.
     <ErrorBoundary>
       <Routes>
+        {/* Public marketing page, for signed-in and signed-out visitors alike */}
+        <Route
+          path="/"
+          element={
+            <Suspense fallback={<div className="min-h-screen w-full bg-bg" />}>
+              <LandingPage />
+            </Suspense>
+          }
+        />
+
         {/* Public auth routes — outside AppLayout */}
         <Route path="/login" element={<LoginPage />} />
         <Route
@@ -158,8 +169,6 @@ function App() {
           </Route>
         </Route>
 
-        {/* Redirect root to dashboard (ProtectedRoute will bounce to /login if unauthed) */}
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
         {/* Catch-all */}
         <Route path="*" element={<NotFoundRoute />} />
       </Routes>

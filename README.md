@@ -11,8 +11,7 @@ this client is built against.
 Routing is `react-router-dom` v7, defined in `src/App.jsx`. Every page except
 `LoginPage` is route-level code-split with `React.lazy` + `Suspense`
 (a spinner fallback renders while the chunk loads); `LoginPage` is loaded
-eagerly since it is the most common landing page for an unauthenticated
-visitor.
+eagerly since every protected route sends an unauthenticated visitor there.
 
 | Route | Page component | Protected? |
 |---|---|---|
@@ -26,13 +25,23 @@ visitor.
 | `/reports` | `ReportsPage` | yes |
 | `/history` | `HistoryPage` | yes |
 | `/settings` | `SettingsPage` | yes |
-| `/` | redirects to `/dashboard` | — |
+| `/` | `LandingPage` (public; its button goes to `/login`, or to `/dashboard` when signed in) | no |
 | `*` | `NotFoundPage` | — |
 
 Protected routes are wrapped in `<ProtectedRoute>` (`components/auth/`,
 bounces to `/login` when there is no token) and share `<AppLayout>`
 (`components/layout/`: `Sidebar` + `Topbar` + the routed page + the global
 toast queue).
+
+### The landing page
+
+`LandingPage` is plain markup; `components/landing/story.js` runs its only
+animation loop (Lenis smooth scrolling, text, marks and the 3D scene) outside
+React, and `storyMath.js` holds the scroll maths. The three.js scene in
+`components/landing/scene/` is a separate chunk fetched after the first paint,
+so neither `/login` nor the app ever loads it. Without WebGL (or after a lost
+context) a flat drawing takes its place; with `prefers-reduced-motion` the
+camera stays still and Lenis is not started. All its CSS is prefixed `.lp`.
 
 ## Redux slice map
 
