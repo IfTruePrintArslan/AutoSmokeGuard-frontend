@@ -91,8 +91,7 @@ export default function LandingPage() {
 
         <Step side="top" title="Then, find its smoke.">
           <p>
-            Exhaust smoke is outlined and linked to the vehicle it came from. If the owner is not clear, the result says
-            so.
+            Exhaust smoke is outlined and matched to the vehicle it comes from.
           </p>
         </Step>
 
@@ -106,7 +105,7 @@ export default function LandingPage() {
         </Step>
 
         <Step side="left" title="Read the plate.">
-          <p>The number plate is read and added to the result, ready for you to confirm.</p>
+          <p>The number plate is read and added to the result. You can check it or change it at any time.</p>
         </Step>
 
         <section data-step className="lp-turn">

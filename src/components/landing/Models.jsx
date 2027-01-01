@@ -7,28 +7,28 @@ const STEPS = [
     job: 'Find the vehicles.',
     name: 'YOLO11s',
     from: 'By Ultralytics. Ready-made.',
-    why: 'Finds more vehicles, at a speed that suits video.',
+    why: 'Spots cars, motorcycles, buses and trucks, fast enough for video.',
   },
   {
     job: 'Take a second look for vehicles.',
     videosOnly: true,
     name: 'YOLO26-L',
     from: 'By Ultralytics. Ready-made.',
-    why: 'Widens the view to tractors, machines and motorcycles seen from close by.',
-    note: 'Trained on Objects365, a large public set of pictures.',
+    why: 'Also spots tractors, machines and motorcycles seen close up.',
+    note: 'Trained on a large public set of pictures.',
   },
   {
     job: 'Look at the picture in detail.',
     name: 'DINOv3 ViT-S/16',
     from: 'By Meta. Ready-made.',
-    why: 'Gives our smoke models the eye of a recent vision model, trained by Meta on a huge number of pictures.',
-    note: 'It turns the picture into features, numbers that describe what is in it.',
+    why: 'Gives our smoke models a trained eye: Meta taught it on a huge number of pictures.',
+    note: 'It picks out the fine details our smoke models need.',
   },
   {
     job: 'Mark the smoke.',
     ours: true,
     name: 'Smoke map',
-    from: 'Works on top of DINOv3.',
+    from: 'Builds on DINOv3.',
     data: `Trained on ${count(TOTALS.pictures)} pictures.`,
     why: `Built for exhaust smoke. It found the smoke in ${PHOTO_TEST.foundShare}% of our smoky test photos, ${count(PHOTO_TEST.found)} of ${count(PHOTO_TEST.smoky)}.`,
   },
@@ -37,20 +37,20 @@ const STEPS = [
     ours: true,
     videosOnly: true,
     name: 'Motion reader',
-    from: 'Also works on top of DINOv3.',
+    from: 'Also builds on DINOv3.',
     data: `Trained on ${count(TOTALS.videos)} videos.`,
     why: 'Smoke moves and the road does not. Reading that movement brings out smoke that a single picture hardly shows.',
   },
   {
     job: 'Find the number plate.',
     name: 'YOLOv9-tiny plate detector',
-    from: 'From open-image-models. Open source, ready-made.',
+    from: 'From open-image-models. Ready-made and free to use.',
     why: 'Small and quick, and works without an internet connection.',
   },
   {
     job: 'Read the number plate.',
     name: 'CCT-S v2',
-    from: 'From fast-plate-ocr. Open source, ready-made.',
+    from: 'From fast-plate-ocr. Ready-made and free to use.',
     why: 'Reads plates from many countries and shows how sure it is, so you stay in control.',
   },
 ]
@@ -63,13 +63,13 @@ export default function Models() {
       <div className="lp-models-head">
         <h2 id="lp-models-title">Seven models, one answer.</h2>
         <p>
-          What happens between your clip and the report, in order, and why we chose each model. We trained two of the
-          seven ourselves.
+          A model is a computer program that has learned from examples. Here are the seven we use, in order, and why. We
+          trained two of them ourselves.
         </p>
       </div>
 
       <div className="lp-path">
-        <p className="lp-path-end lp-path-start">Your clip</p>
+        <p className="lp-path-end lp-path-start">Your photo or video</p>
         <ol>
           {STEPS.map((s) => (
             <li key={s.name} data-rise className={s.ours ? 'is-ours' : undefined}>
@@ -97,8 +97,7 @@ export default function Models() {
       </div>
 
       <p className="lp-models-rules">
-        Which vehicle the smoke belongs to, and whether it rates low, moderate or high, are decided by clear rules in our
-        own code. Each job gets a model made for it, so every part can be improved on its own.
+        Clear rules that we wrote decide which vehicle the smoke belongs to, and whether it is low, moderate or high. Each job gets a model made for it, so every part can be improved on its own.
       </p>
     </section>
   )
