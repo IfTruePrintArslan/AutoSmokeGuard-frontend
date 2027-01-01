@@ -162,8 +162,10 @@ describe('UploadPage', () => {
     return document.querySelector(`[aria-labelledby="${heading.id}"]`)
   }
 
-  const MOTION_HELP = 'Chosen by the system. Videos also use a motion model, and may use a second vehicle detector.'
-  const PLAIN_HELP = 'Chosen by the system. Videos may also use a second vehicle detector.'
+  const MOTION_HELP = 'Chosen by the system. Videos may also use a motion model and a second vehicle detector.'
+  const PLAIN_HELP = 'Chosen by the system.'
+  // A row can read "Chosen by the system" too, so the help text has its own query.
+  const helpText = () => screen.getByTestId('model-help').textContent
 
   it.each([
     ['yolo11n', 'YOLO11n'],
@@ -180,16 +182,16 @@ describe('UploadPage', () => {
     renderUploadPage()
     await waitFor(() => expect(modelRow('Smoke detection')).toHaveTextContent('Smoke map (DINOv3)'))
     expect(modelRow('Vehicle detection')).toHaveTextContent('YOLO11s')
-    expect(screen.getByText(MOTION_HELP)).toBeInTheDocument()
+    expect(helpText()).toBe(MOTION_HELP)
     expect(screen.queryByText('Detection model')).not.toBeInTheDocument()
   })
 
-  it('names the backup smoke detector when the server reports it, and mentions no motion model', async () => {
+  it('names the backup smoke detector when the server reports it, and mentions no video extras', async () => {
     withRuntime({ smoke_detector: 'Backup: SmokeUNet', smoke_map: false, detector_model: 'yolo11n' })
     renderUploadPage()
     await waitFor(() => expect(modelRow('Smoke detection')).toHaveTextContent('Backup: SmokeUNet'))
-    expect(screen.getByText(PLAIN_HELP)).toBeInTheDocument()
-    expect(screen.queryByText(/motion model/)).not.toBeInTheDocument()
+    expect(helpText()).toBe(PLAIN_HELP)
+    expect(document.body.textContent).not.toMatch(/motion model|second vehicle detector/)
   })
 
   it.each([
@@ -211,7 +213,7 @@ describe('UploadPage', () => {
     await screen.findByRole('alert')
     expect(modelRow('Smoke detection')).toHaveTextContent('Chosen by the system')
     expect(modelRow('Vehicle detection')).toHaveTextContent('Chosen by the system')
-    expect(screen.getByText(PLAIN_HELP)).toBeInTheDocument()
+    expect(helpText()).toBe(PLAIN_HELP)
   })
 
   it('names no vehicle model when the backend does not expose detector_model', async () => {
@@ -234,7 +236,7 @@ describe('UploadPage', () => {
     expect(screen.queryByRole('combobox', { name: /detection|model/i })).not.toBeInTheDocument()
 
     expect(screen.queryByText(/only one detection model/i)).not.toBeInTheDocument()
-    expect(screen.getByText(/may use a second vehicle detector/i)).toBeInTheDocument()
+    expect(helpText()).toBe(MOTION_HELP)
     expect(screen.getByLabelText('Auto-generate PDF report')).toBeInTheDocument()
     expect(screen.queryByLabelText(/license plate redaction/i)).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/night-mode enhancement/i)).not.toBeInTheDocument()

@@ -428,10 +428,12 @@ export default function UploadPage() {
                 </div>
               </div>
             ))}
-            <p className="text-[11px] text-muted mt-1.5">
+            {/* Both extras of a video belong to the smoke map, and either can be
+                left out. */}
+            <p data-testid="model-help" className="text-[11px] text-muted mt-1.5">
               {runtime?.smoke_map === true
-                ? 'Chosen by the system. Videos also use a motion model, and may use a second vehicle detector.'
-                : 'Chosen by the system. Videos may also use a second vehicle detector.'}
+                ? 'Chosen by the system. Videos may also use a motion model and a second vehicle detector.'
+                : 'Chosen by the system.'}
             </p>
 
             <label className="block text-[12.5px] font-[560] text-[#d4d4d4] mt-4 mb-2">Smoke sensitivity</label>
