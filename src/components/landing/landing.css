@@ -1104,11 +1104,6 @@ html.lenis body {
   stroke-width: 0.8;
 }
 
-.lp-dots-false circle {
-  fill: #2c2c2c;
-  stroke: none;
-}
-
 .lp-dots .is-on {
   fill: #ededed;
   stroke: #ededed;

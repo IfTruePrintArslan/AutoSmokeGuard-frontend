@@ -105,7 +105,7 @@ export default function LandingPage() {
         </Step>
 
         <Step side="left" title="Read the plate.">
-          <p>When the number plate is legible, it is read and added to the result. When it is not, it is left out.</p>
+          <p>The number plate is read and added to the result, ready for you to confirm.</p>
         </Step>
 
         <section data-step className="lp-turn">
